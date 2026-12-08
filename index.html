@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#132b25">
+    <title>宜居四境 · DwellWell</title>
+    <link rel="icon" href="./favicon.png" type="image/png">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="宜居四境首页">
+        <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span><strong>宜居四境</strong><small>DWELLWELL</small></span>
+      </a>
+      <nav id="mode-nav" aria-label="演示模式"></nav>
+      <div class="header-actions">
+        <span class="connection"><i></i>本地演示</span>
+        <button id="reset" type="button">重置演示</button>
+      </div>
+    </header>
+    <main>
+      <section class="viewport" aria-label="住宅三维场景">
+        <div id="scene"></div>
+        <div id="room-labels" aria-hidden="true"></div>
+        <div class="view-heading"><span></span><b id="view-title">别墅总览</b></div>
+        <div class="compass" title="户型北侧" aria-hidden="true"><b>北</b><span>↑</span></div>
+        <div id="loading" role="status"><span></span><p>正在载入住宅模型…</p></div>
+        <div class="view-tools">
+          <label for="view-select">视点</label>
+          <select id="view-select" aria-label="预设视点"></select>
+          <button type="button" data-view="walk" aria-pressed="false">室内漫游</button>
+          <button type="button" id="section" aria-pressed="false">剖视</button>
+          <label class="sr-only" for="layer">可视化图层</label>
+          <select id="layer"></select>
+        </div>
+        <div id="view-hint" class="view-hint">拖动旋转 · 滚轮缩放 · 点击设备查看详情</div>
+        <div id="legend" class="legend" hidden></div>
+      </section>
+      <aside id="panel" aria-label="操作面板"></aside>
+    </main>
+    <footer><span>宜居四境 <b>／</b> 好房子三维可视化系统</span><span id="fps" title="当前渲染帧率">— FPS</span></footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -23,6 +23,58 @@ DwellWell 是一个面向计算机图形学课程的「好房子」三维可视�
 
 预览来自 **DwellWell 1.1.0** 的本地运行画面。安防事件、环境读数、发电和集水均采用课堂演示数据。
 
+## 工具版本
+
+下表列出 1.1.0 构建和验证所用的版本。Three.js、Vite、TypeScript 及 Three.js 类型包通过 `package-lock.json` 固定，Node.js 版本记录在 `.node-version`。
+
+| 用途 | 工具 | 版本 |
+| --- | --- | --- |
+| 运行和依赖 | Node.js / npm | 24.21.0 / 11.19.0 |
+| 构建和类型检查 | Vite / TypeScript | 8.4.1 / 7.0.2 |
+| 三维渲染 | Three.js / @types/three / WebGL | 0.187.0 / 0.187.0 / 2.0 |
+| 模型制作和导出 | Blender / Python | 5.2.2 LTS / 3.9.6 |
+| 浏览器验证 | Playwright / Chromium | 1.62.1 / 151.0.7922.34 |
+
+[完整版本清单](docs/版本清单.md)还记录了 Git、Homebrew、GLB、FBX 和人物素材的版本。
+
+## 本地运行
+
+需要 Node.js 和支持 WebGL 2 的浏览器。仓库已包含运行用的住宅模型、人物和贴图，可以直接安装依赖并启动开发服务器。
+
+```sh
+git clone https://github.com/cleanluv777/dwellwell.git
+cd dwellwell
+npm ci
+npm run dev
+```
+
+生成生产构建并在本机预览。
+
+```sh
+npm run build
+npm run preview
+```
+
+生产预览的默认地址是 http://127.0.0.1:4173/。构建后也可以使用项目根目录下的 `启动宜居四境.command`（macOS）或 `启动宜居四境.bat`（Windows）启动。生产构建中的模型和贴图由本地服务提供。
+
+## 源码和模型
+
+| 路径 | 内容 |
+| --- | --- |
+| `src/house.json` | 房间边界、设备节点、环境示例和活动路线 |
+| `src/simulation.ts` | 日照、光伏、求助和家居模式的状态与计算 |
+| `src/scene.ts` | 三维资产导入、相机、碰撞、拾取、流线和热力图 |
+| `src/main.ts` 和 `src/style.css` | 功能面板、控制和网页样式 |
+| `assets/DwellWell.blend` 和 `assets/Resident.blend` | 可编辑的住宅与人物源文件 |
+| `public/models/` | 运行时用的 GLB、OBJ/MTL、FBX 和碰撞配置 |
+| `docs/` | 实测记录、版本、素材来源、现场演示流程和汇报 PPT |
+
+修改场景生成规则后，可用 `npm run model` 重新生成住宅、人物和漫游碰撞数据。用 `BLENDER_BIN` 可以指定 Blender 的位置。若直接在 Blender 中编辑源文件，按相同命名约定导出并替换对应运行资产。
+
+光照轨迹、传感读数、光伏功率和雨水回收均采用课堂用模拟值。模拟雨强单位为 mm/h，功率单位为 kW，水量单位为 L。房间环境图层使用固定图例。活动热力图根据模拟住户在各位置的累计停留时间生成。
+
+[现场演示流程](docs/现场演示流程.md) · [验收记录](docs/验收记录.md) · [素材来源](docs/素材来源.md) · [1.1.0 汇报 PPT](docs/宜居四境-DwellWell-1.1-课程汇报.pptx)
+
 ## 参与开发
 
 欢迎通过 [Issues](https://github.com/cleanluv777/dwellwell/issues) 讨论功能或反馈问题。提交代码或模型时，可以先 Fork 本仓库，在自己的分支上完成修改，再向 `main` 发起 Pull Request。请在 PR 中简要说明改动和验证方式。

@@ -1,0 +1,6 @@
+newmtl Timber
+Ka 0.09 0.06 0.03
+Kd 0.62 0.41 0.22
+Ks 0.08 0.08 0.08
+Ns 25
+illum 2
