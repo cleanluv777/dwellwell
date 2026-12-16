@@ -4,8 +4,11 @@ import { initialState, rooms, sunlight, weather } from '../src/simulation.ts'
 import { activityPlayback, activityRoute, layerDefaults, scenario, roomField, roomStops, family } from '../src/layerData.ts'
 
 function sample(id, layer, opts = {}, overrides = {}) {
-  const state = {...initialState(), ...overrides}
-  const settings = scenario(state, {...layerDefaults(),...opts},sunlight(state.time).factor * weather[state.weather].factor)
+  const { member = 'all', ...env } = opts
+  const base = initialState()
+  const state = { ...base, ...overrides, env: { ...base.env, ...env } }
+  const settings = scenario(state, { ...layerDefaults(), member },
+    sunlight(state.time).factor * weather[state.weather].factor)
   return roomField(rooms.find(r=>r.id===id),layer,settings).sample
 }
 
@@ -39,7 +42,7 @@ test('模拟基准不会跟随当前设备和天气变化', () => {
   const s=initialState(), options=layerDefaults()
   const old=scenario(s,options,1)
   s.weather='rain'
-  options.cooling=true
+  s.env.cooling = true
   assert.equal(old.cooling,false)
   assert.equal(old.sky,'sunny')
   assert.equal(old.rain,0)
@@ -65,6 +68,16 @@ test('房间累计时长按成员相加，局部热度不受时间和天气影�
   assert.equal(at({}), at({}, {time:6, weather:'rain', paused:true}))
   const combined = Object.keys(family).reduce((sum, member) => sum + at({member}), 0)
   assert.ok(Math.abs(combined - at({})) < 1e-9)
+})
+
+test('开窗会把室外空气混入客厅和厨房，并影响邻近空间', () => {
+  const at = (room, layer, overrides = {}) => sample(room, layer, {}, overrides)(room === 'living' ? -3 : room === 'kitchen' ? 4.8 : 2.6, 2.1)
+  const temperature = at('living', 'temperature')
+  assert.ok(at('living', 'temperature', { windowOpen: true }) > temperature)
+  assert.ok(at('living', 'humidity', { windowOpen: true }) < at('living', 'humidity'))
+  assert.ok(at('living', 'particles', { windowOpen: true }) < at('living', 'particles'))
+  assert.ok(at('kitchen', 'humidity', { kitchenWindowOpen: true }) < at('kitchen', 'humidity'))
+  assert.ok(at('dining', 'temperature', { kitchenWindowOpen: true }) > at('dining', 'temperature'))
 })
 
 test('各成员路线与房间停留记录一致，轨迹点均落在对应房间内', () => {

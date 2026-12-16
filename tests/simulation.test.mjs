@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   activeAlert, alarmAction, applyPreset, energy, home, incidents, initialState, presets,
-  power, runoff, setRoomMode, sunlight, weather, waterLevel,
+  environmentPower, lightingAt, power, runoff, setRoomMode, sunlight, weather, waterLevel,
 } from '../src/simulation.ts'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' ≠ ' + b)
@@ -131,4 +131,38 @@ test('同一时刻晴阴对比：晴天多发，阴天补电更多', () => {
   assert.ok(sunny.solar - overcast.solar > 3.4)
   assert.ok(overcast.grid > sunny.grid)
   assert.equal(initialState().windowOpen, false)
+})
+
+test('环境设备与全屋用电和智能模式共享状态', () => {
+  const s = initialState()
+  const base = energy(s).load
+  s.env.cooling = true
+  near(energy(s).load - base, environmentPower.cooling)
+  s.env.purifier = true
+  near(energy(s).load - base, environmentPower.cooling + environmentPower.purifier)
+  applyPreset(s, 'away')
+  assert.equal(s.env.cooling, false)
+  assert.equal(s.env.purifier, false)
+  s.incident = 'smoke'
+  alarmAction(s, 'trigger')
+  assert.equal(s.env.cooking, true)
+  alarmAction(s, 'confirm')
+  assert.equal(s.env.cooking, false)
+})
+
+test('存在感应自动照明只关闭无人房间的灯并同步用电', () => {
+  const s = initialState()
+  const base = energy(s).load
+  assert.equal(lightingAt(s, 'living').brightness, home.home.brightness)
+  s.presence.living = false
+  assert.equal(lightingAt(s, 'living').brightness, 0)
+  assert.equal(lightingAt(s, 'primary').brightness, home.home.brightness)
+  near(energy(s).load, base - .10 * home.home.brightness / 100)
+  s.presenceAuto = false
+  assert.equal(lightingAt(s, 'living').brightness, home.home.brightness)
+  near(energy(s).load, base)
+  s.presenceAuto = true
+  s.roomModes.living = 'cinema'
+  assert.equal(s.presence.living, false)
+  assert.equal(lightingAt(s, 'living').brightness, 0)
 })

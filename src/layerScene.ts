@@ -161,6 +161,7 @@ function airborne() {
 
 class ActivityRoute {
   readonly group = new THREE.Group()
+  readonly member: Member
   private readonly playback: ReturnType<typeof activityPlayback>
   private readonly marker = new THREE.Mesh(
     new THREE.SphereGeometry(.075, 14, 10),
@@ -173,6 +174,7 @@ class ActivityRoute {
   private readonly materials: THREE.Material[] = []
 
   constructor(member: Member) {
+    this.member = member
     const route = activityRoute(member)
     this.playback = activityPlayback(route)
     this.group.visible = false
@@ -211,6 +213,14 @@ class ActivityRoute {
     this.halo.position.set(sample.x, .229, sample.z)
   }
 
+  sample(at: number) {
+    return this.playback.sample(at)
+  }
+
+  get loop() {
+    return this.playback.loop
+  }
+
   setDepthTest(enabled: boolean) {
     for (const material of this.materials) material.depthTest = enabled
   }
@@ -225,8 +235,10 @@ export class LayerScene {
   private readonly air = airborne()
   private readonly routes = new Map<Member, ActivityRoute>()
   private activeRoute?: ActivityRoute
-  private activeStart = 0
   private clock = 0
+  private activityTime = 0
+  private activitySpeed = 16
+  private activityPaused = false
   private key = ''
   private reference?: Scenario
   private lastLayer = 'none'
@@ -245,12 +257,26 @@ export class LayerScene {
     return Boolean(this.activeRoute)
   }
 
+  get activityStatus() {
+    if (!this.activeRoute) return undefined
+    const at = this.activityTime % this.activeRoute.loop
+    const sample = this.activeRoute.sample(at)
+    return { member: this.activeRoute.member, progress: at / this.activeRoute.loop,
+      room: sample.room, seconds: sample.seconds, moving: sample.moving,
+      paused: this.activityPaused, speed: this.activitySpeed }
+  }
+
+  get activitySpeedValue() {
+    return this.activitySpeed
+  }
+
   startActivityRoute(member: Member) {
     this.stopActivityRoute()
     const route = this.routes.get(member)
     if (!route) return
     this.activeRoute = route
-    this.activeStart = this.clock
+    this.activityTime = 0
+    this.activityPaused = false
     route.group.visible = true
     route.setDepthTest(false)
     route.update(0)
@@ -259,6 +285,14 @@ export class LayerScene {
   stopActivityRoute() {
     if (this.activeRoute) this.activeRoute.group.visible = false
     this.activeRoute = undefined
+  }
+
+  toggleActivityPause() {
+    if (this.activeRoute) this.activityPaused = !this.activityPaused
+  }
+
+  setActivitySpeed(speed: number) {
+    this.activitySpeed = speed === 8 || speed === 32 ? speed : 16
   }
 
   apply(s:State, overhead:boolean, pixelRatio:number) {
@@ -307,8 +341,12 @@ export class LayerScene {
   }
 
   render(seconds:number) {
+    const delta = Math.max(0, seconds - this.clock)
     this.clock = seconds
     if (this.group.visible && this.air.points.visible) this.air.material.uniforms.clock.value = seconds
-    if (this.group.visible) this.activeRoute?.update(seconds - this.activeStart)
+    if (this.group.visible && this.activeRoute) {
+      if (!this.activityPaused) this.activityTime += delta * this.activitySpeed / 16
+      this.activeRoute.update(this.activityTime)
+    }
   }
 }
