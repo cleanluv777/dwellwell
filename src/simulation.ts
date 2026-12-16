@@ -10,13 +10,18 @@ export type Incident = 'assistance' | 'smoke' | 'pool' | 'garage'
 export type SmartRoom = 'living' | 'primary' | 'study'
 export type HomeMode = keyof typeof home
 export type Preset = keyof typeof presets
+export type EnvironmentDevice = 'cooling' | 'cooking' | 'shower' | 'vent' | 'hood' | 'purifier'
+
+export const environmentPower: Record<EnvironmentDevice, number> = {
+  cooling: .95, cooking: 1.5, shower: .35, vent: .04, hood: .15, purifier: .06,
+}
 
 export const modes = {
   overview: { name: '总览', title: '别墅总览', description: '切换到户型俯视，叠加温湿度或活动热力图，看看家人最常在哪儿停留。', glyph: '⌂', color: '#337d62' },
   safety: { name: '安全', title: '住宅安全', description: '模拟厨房烟雾，观察关灶前后烟雾和用电的变化。', glyph: '✚', color: '#c65f49' },
   comfort: { name: '舒适', title: '采光与通风', description: '在客厅观察不同时间的窗影、雨天的自然光，以及开窗后的空气流动。', glyph: '☀', color: '#ab761d' },
   green: { name: '绿色', title: '光伏与雨水', description: '保持负载不变，切换晴天和雨天，对照电网补电与屋面集水。', glyph: '↯', color: '#327d5b' },
-  smart: { name: '智慧', title: '房间模式', description: '先切换全屋场景，再给主卧单独开电影，看看其他房间是否保持原样。', glyph: '◈', color: '#526bbb' },
+  smart: { name: '智慧', title: '房间模式', description: '先切换全屋场景，再调整房间模式；用存在感应模拟人来灯亮、人走灯灭。', glyph: '◈', color: '#526bbb' },
 } satisfies Record<Mode, { name: string; title: string; description: string; glyph: string; color: string }>
 
 export const layers = {
@@ -111,8 +116,12 @@ export interface State {
   incident: Incident
   smartRoom: SmartRoom
   roomModes: Record<SmartRoom, HomeMode>
+  presenceAuto: boolean
+  presence: Record<SmartRoom, boolean>
   selected: string | null
   windowOpen: boolean
+  kitchenWindowOpen: boolean
+  env: Record<EnvironmentDevice, boolean>
 }
 
 export function initialState(mode: Mode = 'overview'): State {
@@ -120,8 +129,10 @@ export function initialState(mode: Mode = 'overview'): State {
     mode, layer: 'none', cutaway: mode === 'safety', time: 12,
     weather: 'sunny', rainfall: 14, irrigating: false, baseLoad: 2.9,
     preset: 'home', armed: false, garageClosed: false, paused: false, alert: 'ready', incident: 'assistance',
-    smartRoom: 'living', roomModes: { living: 'home', primary: 'home', study: 'home' }, selected: null,
-    windowOpen: false,
+    smartRoom: 'living', roomModes: { living: 'home', primary: 'home', study: 'home' },
+    presenceAuto: true, presence: { living: true, primary: true, study: true }, selected: null,
+    windowOpen: false, kitchenWindowOpen: false,
+    env: { cooling: false, cooking: false, shower: false, vent: false, hood: false, purifier: false },
   }
 }
 
@@ -136,6 +147,7 @@ export function sunlight(time: number) {
 export const ratedPower = 4.8
 export const collectionArea = 82
 export const collectionEfficiency = .8
+export const interiorVolume = 286.8
 
 export function power(time: number, sky: Weather, load: number) {
   const solar = ratedPower * sunlight(time).factor * weather[sky].factor
@@ -161,6 +173,19 @@ export function formatTime(time: number) {
   return [Math.floor(minute / 60), minute % 60].map(value => String(value).padStart(2, '0')).join(':')
 }
 
+// Illustrative single-sided/cross-flow model. Each open sash is about 1.55-2.16 m².
+export function ventilation(s: State) {
+  const living = s.windowOpen ? 1.1 * 1.965 : 0
+  const kitchen = s.kitchenWindowOpen ? 1.1 * 1.41 : 0
+  const windows = Number(s.windowOpen) + Number(s.kitchenWindowOpen)
+  if (!windows) return { windows, mode: '关闭', rate: 0 }
+  const wind = { sunny: 1.15, cloudy: 1, overcast: .82, rain: .68 }[s.weather]
+  const cross = s.windowOpen && s.kitchenWindowOpen
+  const flow = .04 * wind * (living + kitchen) * 3600
+  const rate = flow / interiorVolume * (cross ? 1.35 : 1)
+  return { windows, mode: cross ? '双窗对流' : '单窗通风', rate }
+}
+
 export function activeAlert(s: State) {
   return s.alert === 'pending' || s.alert === 'confirmed'
 }
@@ -175,6 +200,10 @@ export function applyPreset(s: State, id: Preset) {
     s.garageClosed = true
     if (s.incident === 'garage' && s.alert === 'pending') s.alert = 'confirmed'
   }
+  if (id === 'away' || id === 'sleep' || id === 'eco') {
+    for (const device of ['cooling', 'shower', 'vent', 'hood', 'purifier'] as const) s.env[device] = false
+    if (!(s.incident === 'smoke' && activeAlert(s))) s.env.cooking = false
+  }
 }
 
 export function setRoomMode(s: State, room: SmartRoom, mode: HomeMode) {
@@ -184,12 +213,20 @@ export function setRoomMode(s: State, room: SmartRoom, mode: HomeMode) {
   // Arm/disarm is a whole-home action, independent of local lighting.
 }
 
+// The presence layer only removes light; room scenes, curtains and screens stay as chosen.
+export function lightingAt(s: State, room: SmartRoom) {
+  const setting = home[s.roomModes[room]]
+  return s.presenceAuto && !s.presence[room] ? { ...setting, brightness: 0 } : setting
+}
+
 export function alarmAction(s: State, action: 'trigger' | 'confirm' | 'clear') {
   if (action === 'trigger' && !activeAlert(s)) {
     s.alert = 'pending'
     if (s.incident === 'garage') s.garageClosed = false
+    if (s.incident === 'smoke') s.env.cooking = true
   } else if (action === 'confirm' && s.alert === 'pending') {
     if (s.incident === 'garage') s.garageClosed = true
+    if (s.incident === 'smoke') s.env.cooking = false
     s.alert = 'confirmed'
   } else if (action === 'clear' && s.alert === 'confirmed') s.alert = 'cleared'
 }
@@ -200,12 +237,18 @@ export function energy(s: State) {
   let screens = 0
   for (const [room, mode] of Object.entries(s.roomModes)) {
     const setting = home[mode]
-    lights += (room === 'living' ? .10 : .05) * setting.brightness / 100
+    lights += (room === 'living' ? .10 : .05) * lightingAt(s, room as SmartRoom).brightness / 100
     if (setting.screen) screens += room === 'living' ? .16 : .09
   }
   const security = (s.armed ? .01 : 0) + (activeAlert(s) ? .03 : 0)
-  const stove = s.incident === 'smoke' && s.alert === 'pending' ? 1.5 : 0
+  const stove = s.env.cooking ? environmentPower.cooking : 0
   const pump = s.irrigating ? .12 : 0
-  const added = lights + screens + security + stove + pump
-  return { ...power(s.time, s.weather, s.baseLoad + added), lights, screens, security, stove, pump, added }
+  const cooling = s.env.cooling ? environmentPower.cooling : 0
+  const shower = s.env.shower ? environmentPower.shower : 0
+  const vent = s.env.vent ? environmentPower.vent : 0
+  const hood = s.env.hood ? environmentPower.hood : 0
+  const purifier = s.env.purifier ? environmentPower.purifier : 0
+  const added = lights + screens + security + stove + pump + cooling + shower + vent + hood + purifier
+  return { ...power(s.time, s.weather, s.baseLoad + added), lights, screens, security,
+    stove, pump, cooling, shower, vent, hood, purifier, added }
 }

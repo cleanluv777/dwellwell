@@ -31,6 +31,20 @@ async function open() {
   await page.waitForSelector('html[data-ready=true]')
 }
 
+async function projectDevice(id, fraction = .5) {
+  return page.evaluate(([id, fraction]) => {
+    const { scene } = window.readEnhancements()
+    const root = [...scene.selectable.entries()].find(([, value]) => value === id)?.[0]
+    if (!root) return null
+    const box = scene.bounds.clone().setFromObject(root)
+    const point = scene.focusPoint.clone()
+    point.set(box.min.x + (box.max.x - box.min.x) * fraction, (box.min.y + box.max.y) / 2, (box.min.z + box.max.z) / 2)
+    point.project(scene.camera)
+    const rect = scene.renderer.domElement.getBoundingClientRect()
+    return { x: rect.left + (point.x + 1) / 2 * rect.width, y: rect.top + (1 - point.y) / 2 * rect.height }
+  }, [id, fraction])
+}
+
 test('晴阴对比卡显示同一时刻的发电、补电与富余', async () => {
   await open()
   await page.click('[data-mode="green"]')
@@ -50,12 +64,12 @@ test('舒适页开窗会转动窗扇并显示进出风流线，关窗后复位',
   await open()
   await page.click('[data-mode="comfort"]')
   await page.waitForFunction(() => document.getElementById('window-toggle') !== null)
-  assert.equal(await page.locator('#window-state').innerText(), '已关闭')
+  assert.equal(await page.locator('#window-state').innerText(), '0/2 开启')
   assert.equal(await page.locator('#airflow-legend').isHidden(), true)
 
   await page.click('#window-toggle')
   await page.waitForFunction(() => window.readEnhancements().state.windowOpen)
-  assert.equal(await page.locator('#window-state').innerText(), '已开启')
+  assert.equal(await page.locator('#window-state').innerText(), '1/2 开启')
   assert.equal(await page.locator('#view-title').innerText(), '客厅南窗')
   await page.waitForFunction(() => window.readEnhancements().scene.windowSash.rotation.y < -0.8)
   assert.equal(await page.locator('#airflow-legend').isVisible(), true)
@@ -88,7 +102,7 @@ test('活动路线只在选中成员后播放，切换成员会停止回放', as
   await open()
   await page.click('[data-layer="activity"]')
   await page.waitForSelector('#play-route')
-  assert.match(await page.locator('#route-note').innerText(), /选择一位成员/)
+  assert.match(await page.locator('#route-status').innerText(), /选择一位成员/)
   assert.equal(await page.locator('#play-route').isDisabled(), true)
 
   await page.click('[data-member="senior"]')
@@ -103,4 +117,233 @@ test('活动路线只在选中成员后播放，切换成员会停止回放', as
   await page.waitForFunction(() => !window.readEnhancements().scene.analysis.activityPlaying)
   assert.equal(await page.locator('#play-route').innerText(), '回放路线')
   assert.match(await page.locator('#route-note').innerText(), /成人路线/)
+})
+
+test('活动路线显示当前房间和进度，可暂停并切换倍速', async () => {
+  await open()
+  await page.click('[data-layer="activity"]')
+  await page.waitForSelector('#play-route')
+  await page.click('[data-member="adult"]')
+  assert.equal(await page.locator('#pause-route').isDisabled(), true)
+  await page.click('[data-speed="32"]')
+  assert.equal(await page.evaluate(() => window.readEnhancements().scene.analysis.activitySpeedValue), 32)
+  assert.equal(await page.locator('[data-speed="32"]').getAttribute('aria-pressed'), 'true')
+  await page.click('#play-route')
+  await page.waitForFunction(() => window.readEnhancements().scene.analysis.activityPlaying)
+  await page.waitForFunction(() => window.readEnhancements().scene.analysis.activityStatus?.room === 'kitchen', null, { timeout: 8000 })
+  assert.match(await page.locator('#route-status').innerText(), /厨房/)
+  assert.ok(parseFloat(await page.locator('#route-progress').evaluate(el => el.style.width)) > 0)
+  assert.match(await page.locator('#route-note').innerText(), /32×/)
+
+  await page.click('#pause-route')
+  await page.waitForFunction(() => window.readEnhancements().scene.analysis.activityStatus.paused)
+  assert.equal(await page.locator('#pause-route').innerText(), '继续回放')
+  assert.match(await page.locator('#route-status').innerText(), /已暂停/)
+  const paused = await page.locator('#route-progress').evaluate(el => el.style.width)
+  await page.waitForTimeout(450)
+  assert.equal(await page.locator('#route-progress').evaluate(el => el.style.width), paused)
+  await page.click('#pause-route')
+  await page.waitForFunction(() => !window.readEnhancements().scene.analysis.activityStatus.paused)
+  assert.equal(await page.locator('#pause-route').innerText(), '暂停回放')
+
+  for (const speed of ['8', '16', '32']) {
+    await page.click('[data-speed="' + speed + '"]')
+    assert.equal(await page.evaluate(() => window.readEnhancements().scene.analysis.activitySpeedValue), Number(speed))
+    assert.equal(await page.locator('[data-speed="' + speed + '"]').getAttribute('aria-pressed'), 'true')
+    assert.match(await page.locator('#route-note').innerText(), new RegExp(speed + '×'))
+  }
+})
+
+test('双窗打开形成对流并实时显示更高的换气次数', async () => {
+  await open()
+  await page.click('[data-mode="comfort"]')
+  await page.click('#kitchen-window-toggle')
+  await page.waitForFunction(() => window.readEnhancements().state.kitchenWindowOpen)
+  assert.equal(await page.locator('#ventilation-value').innerText(), '单窗通风')
+  const single = parseFloat(await page.locator('#ventilation-rate').innerText())
+  await page.click('#window-toggle')
+  await page.waitForFunction(() => window.readEnhancements().state.windowOpen)
+  assert.equal(await page.locator('#view-title').innerText(), '通风视点')
+  assert.equal(await page.locator('#ventilation-value').innerText(), '双窗对流')
+  assert.ok(parseFloat(await page.locator('#ventilation-rate').innerText()) > single)
+  assert.equal(await page.locator('#window-state').innerText(), '2/2 开启')
+  const flow = await page.evaluate(() => ({
+    cross: window.readEnhancements().scene.ventCrossIn.group.visible,
+    single: window.readEnhancements().scene.ventIn.group.visible,
+    kitchen: window.readEnhancements().scene.kitchenVentIn.group.visible,
+  }))
+  assert.deepEqual(flow, { cross: true, single: false, kitchen: false })
+})
+
+test('3D 客厅窗扇和卫生间呼叫按钮可直接点击操作', async () => {
+  await open()
+  await page.click('[data-mode="comfort"]')
+  await page.click('[data-camera="window"]')
+  await page.waitForTimeout(900)
+  const windowPoint = await projectDevice('window', .375)
+  assert.ok(windowPoint, '应能定位到客厅窗扇')
+  await page.mouse.click(windowPoint.x, windowPoint.y)
+  await page.waitForFunction(() => window.readEnhancements().state.windowOpen)
+  assert.equal(await page.locator('#view-title').innerText(), '客厅南窗')
+
+  await page.click('[data-mode="safety"]')
+  await page.waitForTimeout(900)
+  const callPoint = await projectDevice('call')
+  assert.ok(callPoint, '应能定位到呼叫按钮')
+  await page.mouse.click(callPoint.x, callPoint.y)
+  await page.waitForFunction(() => window.readEnhancements().state.alert === 'pending')
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.incident), 'assistance')
+  assert.equal(await page.locator('#alert-state').innerText(), '报警待处理')
+})
+
+test('温度图层读取开窗后的室内外混合空气', async () => {
+  await open()
+  await page.click('[data-mode="comfort"]')
+  await page.click('[data-layer="temperature"]')
+  await page.waitForSelector('#field-rooms')
+  await page.waitForTimeout(350)
+  const closed = await page.evaluate(() => window.readEnhancements().scene.analysis.readings.get('living').value)
+  await page.click('[data-mode="comfort"]')
+  await page.click('#window-toggle')
+  await page.waitForFunction(() => window.readEnhancements().state.windowOpen)
+  await page.click('[data-layer="temperature"]')
+  await page.waitForSelector('#field-rooms')
+  await page.waitForTimeout(350)
+  const opened = await page.evaluate(() => window.readEnhancements().scene.analysis.readings.get('living').value)
+  assert.match(await page.locator('#field-windows').innerText(), /客厅开/)
+  assert.ok(opened > closed + .5, '开窗后客厅温度应向室外温度靠近')
+})
+
+test('环境设备与智能预设、全屋用电共用状态', async () => {
+  await open()
+  const power = async () => parseFloat((await page.locator('#live').innerText()).match(/用电 ([\d.]+) kW/)[1])
+  await page.click('[data-mode="smart"]')
+  await page.waitForSelector('#env-summary')
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.env.cooling), false)
+  const before = await power()
+  await page.click('[data-env="cooling"]')
+  await page.waitForFunction(() => window.readEnhancements().state.env.cooling)
+  assert.match(await page.locator('#env-count').innerText(), /1 台开启/)
+  assert.match(await page.locator('#env-power').innerText(), /0\.95 kW/)
+  assert.ok(Math.abs(await power() - before - .95) < .02, '打开客厅空调应增加 0.95 kW')
+  assert.equal(await page.locator('[data-preset="home"]').getAttribute('aria-pressed'), 'false')
+
+  await page.click('[data-preset="eco"]')
+  await page.waitForFunction(() => !window.readEnhancements().state.env.cooling)
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.preset), 'eco')
+  assert.equal(await page.locator('[data-env="cooling"]').getAttribute('aria-pressed'), 'false')
+
+  await page.click('[data-layer="temperature"]')
+  await page.waitForSelector('[data-switch="cooling"]')
+  assert.equal(await page.locator('[data-switch="cooling"]').getAttribute('aria-pressed'), 'false')
+  const ecoPower = await power()
+  await page.click('[data-switch="cooling"]')
+  await page.waitForFunction(() => window.readEnhancements().state.env.cooling)
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.preset), null)
+  assert.ok(Math.abs(await power() - ecoPower - .95) < .02, '图层开关也必须同步全屋用电')
+
+  await page.click('[data-mode="smart"]')
+  await page.waitForSelector('#env-summary')
+  assert.equal(await page.locator('[data-env="cooling"]').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('#preset-name').innerText(), '分房间设置')
+})
+
+test('存在感应自动照明会关灯、暂停自动化并随重置恢复', async () => {
+  await open()
+  const power = async () => parseFloat((await page.locator('#live').innerText()).match(/用电 ([\d.]+) kW/)[1])
+  await page.click('[data-mode="smart"]')
+  await page.waitForSelector('#presence-rooms')
+  assert.equal(await page.locator('#presence-count').innerText(), '3/3 间有人')
+  assert.equal(await page.locator('#presence-auto').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('#light-value').innerText(), '85%')
+  const base = await power()
+  await page.click('[data-presence="living"]')
+  await page.waitForFunction(() => window.readEnhancements().state.presence.living === false)
+  assert.equal(await page.locator('#presence-count').innerText(), '2/3 间有人')
+  assert.equal(await page.locator('#light-value').innerText(), '0% · 感应关灯')
+  assert.ok(Math.abs(base - await power() - .085) < .02)
+  await page.waitForFunction(() => window.readEnhancements().scene.roomLights.find(room => room.id === 'living').brightness < 5, null, { timeout: 8000 })
+
+  await page.click('#presence-auto')
+  await page.waitForFunction(() => window.readEnhancements().state.presenceAuto === false)
+  assert.equal(await page.locator('#presence-auto').innerText(), '自动照明 · 关闭')
+  assert.equal(await page.locator('#light-value').innerText(), '85%')
+  assert.ok(Math.abs(await power() - base) < .02)
+  await page.click('#presence-auto')
+  await page.waitForFunction(() => window.readEnhancements().state.presenceAuto === true)
+  assert.equal(await page.locator('#light-value').innerText(), '0% · 感应关灯')
+
+  await page.click('#reset')
+  await page.waitForFunction(() => window.readEnhancements().state.presence.living === true)
+  assert.equal(await page.locator('#presence-count').innerText(), '3/3 间有人')
+  assert.equal(await page.locator('#presence-auto').getAttribute('aria-pressed'), 'true')
+})
+
+test('自动导览会自动推进，可暂停、继续并退出重置', async () => {
+  await open()
+  await page.click('#tour-start')
+  await page.waitForSelector('#tour:not([hidden])')
+  assert.equal(await page.locator('#tour-title').innerText(), '天空与材质')
+  assert.equal(await page.locator('#view-title').innerText(), '南向外观')
+  await page.waitForFunction(() => document.getElementById('tour').dataset.step === '2', null, { timeout: 12000 })
+  assert.equal(await page.locator('#tour-title').innerText(), '双窗对流')
+  assert.equal(await page.locator('#view-title').innerText(), '通风视点')
+  assert.deepEqual(await page.evaluate(() => ({
+    living: window.readEnhancements().state.windowOpen,
+    kitchen: window.readEnhancements().state.kitchenWindowOpen,
+  })), { living: true, kitchen: true })
+
+  await page.click('#tour-pause')
+  await page.waitForFunction(() => document.getElementById('tour-pause').getAttribute('aria-pressed') === 'true')
+  const paused = await page.locator('#tour-progress').evaluate(el => el.style.width)
+  await page.waitForTimeout(600)
+  assert.equal(await page.locator('#tour-progress').evaluate(el => el.style.width), paused)
+  assert.equal(await page.locator('#tour').getAttribute('data-step'), '2')
+  await page.click('#tour-pause')
+  await page.waitForFunction(() => document.getElementById('tour-pause').getAttribute('aria-pressed') === 'false')
+
+  await page.click('#tour-exit')
+  await page.waitForFunction(() => document.getElementById('tour').hidden)
+  assert.equal(await page.locator('#tour-start').getAttribute('aria-pressed'), 'false')
+  assert.deepEqual(await page.evaluate(() => ({
+    mode: window.readEnhancements().state.mode,
+    living: window.readEnhancements().state.windowOpen,
+    kitchen: window.readEnhancements().state.kitchenWindowOpen,
+  })), { mode: 'overview', living: false, kitchen: false })
+})
+
+test('自动导览的步骤逐步覆盖通风、图层、智慧、路线和安全', async () => {
+  await open()
+  await page.click('#tour-start')
+  await page.waitForSelector('#tour:not([hidden])')
+  const next = async step => {
+    await page.click('#tour-next')
+    await page.waitForFunction(value => document.getElementById('tour').dataset.step === String(value), step)
+  }
+
+  await next(2)
+  assert.equal(await page.locator('#ventilation-value').innerText(), '双窗对流')
+  await next(3)
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.layer), 'temperature')
+  assert.match(await page.locator('#field-windows').innerText(), /客厅开/)
+  await next(4)
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.mode), 'smart')
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.env.cooling), true)
+  assert.match(await page.locator('#live').innerText(), /4\.02 kW/)
+  await next(5)
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.presence.living), false)
+  assert.match(await page.locator('#light-value').innerText(), /感应关灯/)
+  await next(6)
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.layer), 'activity')
+  assert.equal(await page.evaluate(() => window.readEnhancements().scene.analysis.activityPlaying), true)
+  await next(7)
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.mode), 'safety')
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.alert), 'pending')
+  assert.equal(await page.locator('#tour-exit').isVisible(), true)
+  await next(8)
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.mode), 'overview')
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.alert), 'ready')
+  assert.equal(await page.evaluate(() => window.readEnhancements().scene.analysis.activityPlaying), false)
+  await page.click('#tour-next')
+  await page.waitForFunction(() => document.getElementById('tour').hidden)
 })

@@ -560,3 +560,23 @@ test('拒绝后有无重复通知均可切换到旧接口', async () => {
     await press('r')
   }
 })
+
+test('漫游时南立面外墙会阻挡镜头，避免穿墙', async () => {
+  await page.evaluate(() => {
+    const c = window.readWalk().scene.renderer.domElement
+    c.requestPointerLock = undefined
+  })
+  await click(walk)
+  await expectMode('fallback')
+  await page.keyboard.down('d')
+  await page.waitForTimeout(1000)
+  await page.keyboard.up('d')
+  const side = await snapshot()
+  check(side.pose[0] > 4.3, '应先移动到厨房窗外的南墙前')
+  await page.keyboard.down('w')
+  await page.waitForTimeout(1600)
+  await page.keyboard.up('w')
+  const stopped = await snapshot()
+  check(stopped.pose[2] > 4.25, '镜头应被南墙挡住，不能进入墙体')
+  check(stopped.pose[2] < side.pose[2], '靠近墙面时应仍能前进')
+})
