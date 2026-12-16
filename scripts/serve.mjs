@@ -14,6 +14,8 @@ const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.png': 'image/png', '.glb': 'model/gltf-binary',
+  '.fbx': 'application/octet-stream', '.obj': 'text/plain; charset=utf-8',
+  '.mtl': 'text/plain; charset=utf-8',
 }
 const host = '127.0.0.1'
 const portValue = process.env.DWELLWELL_PORT ?? '4173'

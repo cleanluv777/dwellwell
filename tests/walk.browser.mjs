@@ -63,8 +63,13 @@ const check = (condition, message) => assert.ok(condition, message) // 检查条
 
 async function expectMode(mode) {
   // 等待浏览器异步事件送达，分别检查输入状态、提示、锁定元素和准星。
-  await page.waitForFunction(expected => window.snapshot().mode === expected, mode)
+  await page.waitForFunction(expected => {
+    const { mode } = window.snapshot()
+    // 已进入拖动后备时，本次锁定请求已结束，继续等待只会掩盖失败原因。
+    return mode === expected || (expected === 'locked' && mode === 'fallback')
+  }, mode)
   const s = await snapshot()
+  assert.equal(s.mode, mode, `漫游状态应为 ${mode}，实际为 ${s.mode}（${s.hint}）`)
   equal(s.lock, mode === 'locked')
   equal(s.cross, s.lock)
   const hints = { paused: '点击画面继续漫游', ready: '点击画面锁定鼠标', pending: '正在请求鼠标锁定',
@@ -105,7 +110,7 @@ for (const failure of ['不支持', '拒绝 Promise', '同步异常', '错误事
       window.attempts = 0
       c.requestPointerLock = kind === '不支持' ? undefined : () => {
         window.attempts++
-        if (kind === '拒绝 Promise') return Promise.reject(new Error(kind)) // 模拟带原因的异步拒绝。
+        if (kind === '拒绝 Promise') return Promise.reject(new DOMException('锁定请求过于频繁', 'NotAllowedError'))
         if (kind === '同步异常') throw new Error(kind) // 模拟同步抛错。
         // 旧接口返回 void，由浏览器在下一任务派发文档级错误。
         setTimeout(() => document.dispatchEvent(new Event('pointerlockerror')), 0)
@@ -455,15 +460,17 @@ test('旧接口超时后连续错误及时生效', async () => {
   equal(modes, ['fallback', 'fallback', 'fallback'])
 })
 
-// 取消事件和浏览器丢失焦点可能发生在按下和松开之间，下一次正常点击仍应有效。
-test('指针取消、失焦、页面隐藏及原生解锁使按下记录失效', async () => {
-  await click(walk)
-  for (const reason of ['pointercancel', 'blur', 'hidden', 'unlock']) {
+// 每种中断单独加载页面，避免同一页面短时间反复申请原生锁定而触发浏览器限流。
+for (const [reason, label] of Object.entries({
+  pointercancel: '指针取消', blur: '窗口失焦', hidden: '页面隐藏', unlock: '原生解锁',
+})) {
+  test(label + '使按下记录失效，重新锁定后仅拾取一次', async () => {
+    await click(walk)
     await click(canvas)
     await expectMode('locked')
     await down()
     await hold('Shift')
-    // 分别派发指针取消、窗口失焦、页面隐藏事件，最后一轮直接请求原生解锁。
+    // 在鼠标按下期间中断输入，检查松开时不会误触。
     await page.evaluate(kind => {
       const c = window.readWalk().scene.renderer.domElement
       if (kind === 'pointercancel') {
@@ -484,13 +491,14 @@ test('指针取消、失焦、页面隐藏及原生解锁使按下记录失效',
     equal(await snapshot(), stopped)
     if (mode === 'locked') await press('Escape')
     await expectMode('paused')
-  }
-  await click(canvas)
-  await expectMode('locked')
-  await down()
-  await up()
-  equal((await snapshot()).picks, 1)
-})
+
+    await click(canvas)
+    equal((await expectMode('locked')).picks, 0)
+    await down()
+    await up()
+    equal((await snapshot()).picks, 1)
+  })
+}
 
 // 让新旧申请交错，验证退出后到达的通知及重复失败不会结算新请求。
 test('连续取消重入、迟到解锁与 Promise 拒绝后的匿名错误', async () => {
