@@ -13,7 +13,10 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
     "preview": "node scripts/serve.mjs",
-    "model": "python3 scripts/build_models.py"
+    "model": "python scripts/build_models.py",
+    "model:adult": "python scripts/build_models.py adult",
+    "model:props": "python scripts/build_models.py props",
+    "model:house": "python scripts/build_models.py house"
   },
   "dependencies": {
     "three": "0.187.0"
