@@ -80,6 +80,21 @@ test('开窗会把室外空气混入客厅和厨房，并影响邻近空间', ()
   assert.ok(at('dining', 'temperature', { kitchenWindowOpen: true }) > at('dining', 'temperature'))
 })
 
+test('各成员路线与房间停留记录一致，轨迹点均落在对应房间内', () => {
+  for (const member of Object.keys(family)) {
+    const stops = activityRoute(member)
+    assert.ok(stops.length >= 3)
+    for (const { x, z, room } of stops) {
+      const target = rooms.find(({ id }) => id === room)
+      assert.ok(target, `${member} 轨迹点 (${x},${z}) 未匹配房间`)
+      const [x0, z0, x1, z1] = target.bounds
+      assert.ok(x >= x0 && x <= x1 && z >= z0 && z <= z1, `${member} 轨迹点 (${x},${z}) 在 ${room} 外`)
+    }
+    const recorded = rooms.reduce((n, room) => n + roomStops(room.id, member).length, 0)
+    assert.equal(stops.length, recorded)
+  }
+})
+
 test('活动路线按成员保留停留时长，回放从首站出发并循环', () => {
   for (const [member, expected] of Object.entries({ senior: 254, adult: 374, child: 244 })) {
     const route = activityRoute(member)

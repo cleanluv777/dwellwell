@@ -60,6 +60,21 @@ test('晴阴对比卡显示同一时刻的发电、补电与富余', async () =>
   assert.ok(sunny > overcast)
 })
 
+test('余电上网与电网补电流线随天气切换，退出绿色模式后隐藏', async () => {
+  await open()
+  const gridFlows = () => page.evaluate(() => {
+    const { scene } = window.readEnhancements()
+    return { supply: scene.gridFlow.group.visible, surplus: scene.exportFlow.group.visible }
+  })
+  await page.click('[data-mode="green"]')
+  assert.match(await page.locator('.lines-legend').innerText(), /余电上网/)
+  assert.deepEqual(await gridFlows(), { supply: false, surplus: true })
+  await page.click('[data-weather="overcast"]')
+  assert.deepEqual(await gridFlows(), { supply: true, surplus: false })
+  await page.click('[data-mode="comfort"]')
+  assert.deepEqual(await gridFlows(), { supply: false, surplus: false })
+})
+
 test('舒适页开窗会转动窗扇并显示进出风流线，关窗后复位', async () => {
   await open()
   await page.click('[data-mode="comfort"]')

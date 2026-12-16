@@ -169,9 +169,10 @@ input[type="range"] { width: 100%; accent-color: #56825b; margin: 0; }
 .metric-grid > div { display: grid; gap: 3px; padding: 8px; background: #f2f6ec; border-radius: 7px; }
 .metric-grid small { color: var(--muted); font-size: 10px; }
 .metric-grid b { font-size: 16px; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.lines-legend { display: flex; gap: 13px; font-size: 11px; color: var(--muted); margin: 9px 0; }
+.lines-legend { display: flex; flex-wrap: wrap; gap: 5px 13px; font-size: 11px; color: var(--muted); margin: 9px 0; }
 .lines-legend i { display: inline-block; vertical-align: middle; width: 11px; height: 3px; border-radius: 3px; background: #28c890; }
 .lines-legend span:nth-child(2) i { background: #f5ab4f; }
+.lines-legend span:nth-child(3) i { background: #5b8def; }
 .compare-heading { margin-top: 15px; align-items: center; }
 .compare-heading small { font-size: 10px; font-weight: 400; color: var(--muted); }
 .weather-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
