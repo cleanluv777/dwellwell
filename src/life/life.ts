@@ -43,6 +43,7 @@ export class Life {
   private state:State
   constructor(h:Host,state:State){
     this.h=h;this.state=state
+    this.camera.install(h.house)
     this.boxes=h.boxes.concat(extras) // 保留原始碰撞顺序并补足家具和花坛。
     this.walls=h.boxes.slice(1,28).filter((_,i)=>i!==5).concat(openDoors,[panelStand]) // 选取墙体，排除车辆与泳池。
     window.addEventListener('pagehide',()=>this.save()) // 离开页面前提交当前稳定快照。
@@ -110,6 +111,7 @@ export class Life {
     if(this.ready){this.save();this.h.records(this.p)}
     this.session++;this.active=this.ready=false
     this.h.release();this.motion.stop();this.h.outline()
+    this.camera.clear()
     this.stage?.reset()
     this.state.paused=this.pauseBefore
     if(this.state.appliances)this.state.appliances.cooking=this.state.appliances.shower=this.state.appliances.computer=false

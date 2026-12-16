@@ -63,7 +63,9 @@ export class Actor {
     this.mixer=new AnimationMixer(this.model) // 仅让动画控制蒙皮。
     for(const clip of asset.animations)this.actions[clip.name]=this.mixer.clipAction(clip) // 每个动作只创建一次。
     for(const n of ['Hips','Head','RightGrip','LeftGrip','Daily','Night','Swimwear','Can','Plate','Book','Food','Spoon','Pan','Page','Remote','Spatula'])node(this.root,n)
-    for(const n of ['Walk','Run','Idle','Sleep','SitIdle','Swim','PressButton'])if(!this.actions[n])throw new Error('缺少动画 '+n) // 提示损坏的片段。
+    for(const n of ['Walk','Run','Idle','IdleLook','TurnLeft','TurnRight','Sleep','WakeUp','LieDown','SitIdle','SitDown','StandUp',
+      'LeanBack','ReadBook','WatchTV','UseComputer','Eat','Swim','SwimIdle','EnterPool','ExitPool','PressButton','PickUp',
+      'PutDown','WashHands','Cook','FillCan','WaterPlants','Shower','ReactAlarm'])if(!this.actions[n])throw new Error('缺少动画 '+n) // 提示损坏的片段。
     for(const obj of props.children)obj.visible=false
   }
   restorePose(){
