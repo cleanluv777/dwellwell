@@ -1,5 +1,5 @@
-import { alerts, home, incidents, layers, modes, presets, rooms, smartRooms, weather, type State } from '../simulation.ts'
-import { history, newDevices, outfitNames, type History, type Player, type Sample } from './model.ts'
+import { alerts, home, incidents, initialState, layers, modes, presets, rooms, smartRooms, weather, type State } from '../simulation.ts'
+import { history, outfitNames, type History, type Player, type Sample } from './model.ts'
 import { labels, sites } from './interaction.ts'
 import { persistent } from './behavior.ts'
 import { poolBlocked } from './navigation.ts'
@@ -47,11 +47,12 @@ function validPlayer(p:Player,legacy=false){
     &&validHistory(p.today)
 }
 function validHouse(s:State){
-  const {roomModes,appliances,bedside,lights,climate}=s
+  const {roomModes,presence,env,bedside,lights,climate}=s
   if(!record(roomModes)||entries(roomModes).length!==3||
     !entries(roomModes).every(([id,mode])=>key(smartRooms,id)&&key(home,mode)))return false // 三个房间的模式。
-  if(appliances!==undefined&&(!record(appliances)||
-    !entries(newDevices()).every(([id])=>flag(appliances[id as keyof typeof appliances]))))return false // 核对全部设备开关。
+  if(!record(env)||!entries(initialState().env).every(([id])=>flag(env[id as keyof State['env']])))return false // 六项环境设备。
+  if(!record(presence)||entries(presence).length!==3||
+    !entries(presence).every(([id,v])=>key(smartRooms,id)&&flag(v)))return false // 逐室有人状态。
   if(bedside!==undefined&&(!record(bedside)||!flag(bedside.primary)||!flag(bedside.study)))return false
   if(lights!==undefined&&(!record(lights)||!entries(lights).every(([id,l])=> // 逐室检查亮度、色温和开帘比例。
     key(smartRooms,id)&&record(l)&&range(l.brightness,0,100)&&range(l.kelvin,1,10000)&&range(l.curtain,0,100))))return false
@@ -60,12 +61,29 @@ function validHouse(s:State){
   return key(modes,s.mode)&&key(layers,s.layer)&&key(weather,s.weather)&&key(incidents,s.incident)
     &&key(alerts,s.alert)&&key(smartRooms,s.smartRoom)&&(s.preset===null||key(presets,s.preset))
     &&range(s.time,0,24)&&range(s.rainfall)&&range(s.baseLoad)
-    &&[s.irrigating,s.garageClosed,s.armed,s.paused,s.cutaway].every(flag) // 住宅布尔开关。
+    &&[s.irrigating,s.garageClosed,s.armed,s.paused,s.cutaway,s.presenceAuto,s.windowOpen,s.kitchenWindowOpen].every(flag) // 住宅布尔开关。
     &&(s.selected===null||typeof s.selected==='string')
+}
+// 1.4 新增的住宅字段与更早加入的道具字段在旧档中缺失时按默认值补齐；其余字段仍按完整规则校验。
+function fillHouse(h:State){
+  const defaults=initialState()
+  if(!Object.hasOwn(h,'env'))h.env={...defaults.env}
+  if(!Object.hasOwn(h,'presence'))h.presence={...defaults.presence}
+  if(!Object.hasOwn(h,'presenceAuto'))h.presenceAuto=defaults.presenceAuto
+  if(!Object.hasOwn(h,'windowOpen'))h.windowOpen=defaults.windowOpen
+  if(!Object.hasOwn(h,'kitchenWindowOpen'))h.kitchenWindowOpen=defaults.kitchenWindowOpen
+  delete (h as State & {appliances?:unknown}).appliances // 旧版的独立设备集合已并入 env。
+  return h
+}
+function fillPlayer(p:Player){
+  if(!Object.hasOwn(p,'book'))p.book=false // 床头的书在 57bc6a2 才加入，早于该提交的存档没有此字段。
+  return p
 }
 export function restore(raw:Save):Save{
   if(!record(raw)||!record(raw.player)||!record(raw.house))throw new Error('生活记录损坏') // 先验证快照外层。
-  const {player,house}=raw
+  // 在副本上补字段，原始对象保持原样，损坏档的手动保存备份才能逐字段一致。
+  const player={...raw.player},house={...raw.house}
+  fillPlayer(player);fillHouse(house) // 只补有提交记录证明为后加的字段。
   if(player.version===1){
     // 先按旧版必需字段校验，仅补齐有依据的三项后续统计，再执行当前版本的完整校验。
     if(!validPlayer(player,true))throw new Error('生活记录损坏')

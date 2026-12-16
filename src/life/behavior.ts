@@ -69,11 +69,11 @@ export class Behavior {
   stop(p:Player,s:State,force=false){
     const j=this.job
     if(!j||j.phase==='leave'&&!force)return
-    const d=s.appliances!
+    const d=s.env // 生活动作与图层共用同一组环境设备开关。
     if(j.fired){
       if(j.action==='Cook')d.cooking=false
       if(j.action==='Shower')d.shower=false
-      if(j.action==='UseComputer')d.computer=false
+      if(j.action==='UseComputer')s.computer=false
       if(j.action==='WatchTV'||j.action==='ReadBook')setRoomMode(s,'living','home')
       if(j.bed)setRoomMode(s,j.site.room as SmartRoom,'home')
     }
@@ -84,11 +84,11 @@ export class Behavior {
   resolve(p:Player,s:State){
     if(!activeAlert(s))return
     if(s.incident==='garage'&&p.x>7&&p.x<10.5&&Math.abs(p.z-3.76)<.55)return this.toast('请先离开卷门下方') // 核对门下净空。
-    if(s.incident==='smoke')s.appliances!.cooking=false
+    if(s.incident==='smoke')s.env.cooking=false
     alarmAction(s,s.alert==='pending'?'confirm':'clear')
   }
   private contact(j:Job,p:Player,s:State){
-    const {site:q,action:k}=j,d=s.appliances!
+    const {site:q,action:k}=j,d=s.env
     const room=q.room as SmartRoom
     switch(k){
       case 'takeBook':case 'returnBook':p.book=k==='takeBook';break
@@ -113,7 +113,7 @@ export class Behavior {
       }
       case 'mode':setRoomMode(s,room,s.roomModes[room]==='reading'?'home':'reading');break
       case 'WatchTV':case 'ReadBook':setRoomMode(s,'living',k==='WatchTV'?'cinema':'reading');break
-      case 'UseComputer':d.computer=true;break
+      case 'UseComputer':s.computer=true;break
       case 'Sleep':case 'Dawn':setRoomMode(s,room,'sleep');p.outfit='Night';break
       case 'Daily':case 'Night':case 'Swimwear':p.outfit=k;break
       case 'cooling':case 'purifier':case 'hood':case 'vent':
@@ -133,7 +133,7 @@ export class Behavior {
       case 'handle':this.resolve(p,s);break
       case 'meter':{
         const e=energy(s)
-        this.toast(`家庭 ${e.load.toFixed(2)} kW · 光伏 ${e.solar.toFixed(2)} · 电网 ${e.grid.toFixed(2)}\n照明 ${e.lights.toFixed(2)} · 屏幕 ${e.screens.toFixed(2)} · 灶台 ${e.stove} · 水泵 ${e.pump} · 其他设备 ${e.extra.toFixed(2)}`,7) // 功率保留两位小数。
+        this.toast(`家庭 ${e.load.toFixed(2)} kW · 光伏 ${e.solar.toFixed(2)} · 电网 ${e.grid.toFixed(2)}\n照明 ${e.lights.toFixed(2)} · 屏幕 ${e.screens.toFixed(2)} · 灶台 ${e.stove} · 水泵 ${e.pump} · 空调 ${e.cooling.toFixed(2)} · 净化 ${e.purifier.toFixed(2)}`,7) // 功率保留两位小数。
       }
     }
   }
@@ -190,7 +190,7 @@ export class Behavior {
         if(p.day*1440+p.minute>=j.wake-.001)this.stop(p,s)
       }
       if(j.elapsed>=j.length||k==='FillCan'&&(p.can>=5||!p.tank)||k==='WaterPlants'&&!p.can){
-        if(k==='Cook'&&s.appliances!.cooking){p.food='meal';p.portion=1}
+        if(k==='Cook'&&s.env.cooking){p.food='meal';p.portion=1}
         if(k==='Eat'){p.food='empty';p.portion=0}
         if(k==='WashFood')p.food='clean'
         this.stop(p,s)

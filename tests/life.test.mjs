@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import boxes from '../public/models/collisions.json' with {type:'json'}
 import { blocked, extras, entryLeaf, radius, route, spawn, Motion, input, distance, segment } from '../src/life/navigation.ts'
-import { advance, fresh, newDevices, refill, pour, incident } from '../src/life/model.ts'
+import { advance, fresh, refill, pour, incident } from '../src/life/model.ts'
 import { sites, choices, candidates, poolExit } from '../src/life/interaction.ts'
 import { Behavior } from '../src/life/behavior.ts'
 import { initialState, energy, alarmAction } from '../src/simulation.ts'
@@ -17,7 +17,6 @@ const eq=(v,w)=>assert.deepEqual(v,w) // 深比较实测值与期望值。
 const close=(a,b,e=.00001)=>ok(Math.abs(a-b)<e,a+' ≠ '+b) // 校验数值绝对误差小于 e。
 function setup(){
   const s=initialState(),p=fresh(),b=new Behavior(()=>{})
-  s.appliances=newDevices()
   function act(id,action,seconds=18){
     const q=id==='exit'?poolExit:sites.find(t=>t.id===id) // 取要测试的准备点。
     Object.assign(p,{x:q.x,z:q.z,yaw:q.yaw}) // 固定起始位姿以隔离行为测试。
@@ -83,7 +82,7 @@ test('食材互斥、洗菜、烹饪、进餐中断与份量守恒',()=>{
   const {s,p,b,act}=setup()
   act('cold','PickUp');eq(p.food,'raw')
   act('sink','WashFood');eq(p.food,'clean');ok(p.water>0)
-  act('stove','Cook');eq(p.food,'meal');ok(!s.appliances.cooking)
+  act('stove','Cook');eq(p.food,'meal');ok(!s.env.cooking)
   const before=p.minute
   p.needs[1]=15;act('meal','Eat',5);b.stop(p,s,true)
   ok(p.portion<1&&p.portion>0)
@@ -112,8 +111,8 @@ test('暂停、跨日、光伏归零、能量积分、日统计切分与睡到�
 test('空调、淋浴、排风、烟雾、净化及热力数据',()=>{
   const {p,s}=setup()
   const base=energy(s).load
-  Object.assign(s.appliances,{cooling:true,cooking:true,shower:true,purifier:true}) // 同时打开多种设备。
-  close(energy(s).load-base,4.695)
+  Object.assign(s.env,{cooling:true,cooking:true,shower:true,purifier:true}) // 同时打开多种设备。
+  close(energy(s).load-base,2.86) // 空调 0.95 + 烹饪 1.5 + 淋浴 0.35 + 净化 0.06 kW。
   p.x=0;p.z=2
   advance(p,s,10,'Shower')
   eq(p.water,70);ok(s.climate.bath[1]>0&&s.climate.kitchen[2]>0&&s.climate.living[2]<0&&s.climate.living[0]<0)
@@ -121,9 +120,9 @@ test('空调、淋浴、排风、烟雾、净化及热力数据',()=>{
   const field=roomField(rooms[0],'activity',scenario(s,o,.8))
   eq(field.total,600);ok(field.sample(0,2)>field.sample(-3,2))
   const pm=s.climate.kitchen[2]
-  Object.assign(s.appliances,{hood:true,shower:false,vent:true}) // 测试排风及降尘。
+  Object.assign(s.env,{hood:true,shower:false,vent:true}) // 测试排风及降尘。
   advance(p,s,12,'Idle');ok(s.climate.bath[1]<0&&s.climate.kitchen[2]<pm)
-  s.appliances.hood=false;advance(p,s,35,'Cook');eq(s.incident,'smoke');eq(s.alert,'pending')
+  s.env.hood=false;advance(p,s,35,'Cook');eq(s.incident,'smoke');eq(s.alert,'pending')
   incident(s,p,'pool');incident(s,p,'assistance');eq(s.incident,'smoke')
   alarmAction(s,'confirm');alarmAction(s,'clear');advance(p,s,1,'Idle');eq(s.incident,'assistance')
 })
@@ -183,7 +182,7 @@ test('损坏的队列、累计值、轨迹、设备及持续动作均在应用�
     p=>p.pending=null,p=>p.kwh='oops',p=>p.pending=['bad'],p=>p.grid=Infinity,p=>p.solar=-1,
     p=>p.all.trail=[null],p=>p.today.actions.Walk='x',p=>p.today.cells.a={x:0,z:0,seconds:1},
     p=>p.rest={id:'desk',action:'Sleep',elapsed:1,wake:0},p=>p.rest={id:'bed',action:'Sleep',elapsed:NaN,wake:0},
-    (p,s)=>s.appliances.cooling='yes',(p,s)=>s.lights={living:{}},(p,s)=>s.climate={bath:[0,null,1]},
+    (p,s)=>s.env.cooling='yes',(p,s)=>s.lights={living:{}},(p,s)=>s.climate={bath:[0,null,1]},
     (p,s)=>s.roomModes=null,(p,s)=>s.alert='bogus',p=>p.beforePool='bad',p=>p.needs=null
   ]
   const accepted=[]
@@ -217,4 +216,29 @@ test('二次返修 残缺旧版存档在迁移前按必需字段拒绝',()=>{
   const {player}=restore({player:valid,house:s})
   eq([player.version,player.kwh,player.pending,player.all.trail],[2,0,[],[]])
   eq(player.today,p.today)
+})
+
+test('后加字段在旧档中按默认值迁移，核心字段与异常类型仍拒绝',()=>{
+  const {p,s}=setup()
+  const early={...p};delete early.book // 57bc6a2 之前写出的 v2 存档没有 book。
+  const a=restore({player:early,house:s})
+  eq([a.player.book,a.player.version],[false,2])
+  const old={...p,version:1};delete old.book;delete old.kwh;delete old.pending;delete old.all
+  const b=restore({player:old,house:s})
+  eq([b.player.book,b.player.kwh,b.player.pending,b.player.all.trail],[false,0,[],[]])
+  assert.throws(()=>restore({player:{...p,book:'yes'},house:s})) // 显式异常类型不得由默认值掩盖。
+  const partial={...p,version:1};delete partial.book;delete partial.needs
+  assert.throws(()=>restore({player:partial,house:s})) // 核心字段缺失仍然拒绝。
+})
+
+test('1.4 新增住宅字段在旧档中按默认值迁移，残缺或异常值仍拒绝',()=>{
+  const {p,s}=setup()
+  const old={...s};delete old.env;delete old.presence;delete old.presenceAuto
+  delete old.windowOpen;delete old.kitchenWindowOpen
+  const {house}=restore({player:p,house:old})
+  eq([house.env.cooking,house.env.cooling,house.presenceAuto,house.presence.living],[false,false,true,true])
+  eq([house.windowOpen,house.kitchenWindowOpen],[false,false])
+  assert.throws(()=>restore({player:p,house:{...s,env:{cooling:true}}})) // 不完整的设备集合视为损坏。
+  assert.throws(()=>restore({player:p,house:{...s,presence:{living:true}}})) // 三个房间的有人状态必须齐备。
+  assert.throws(()=>restore({player:p,house:{...s,presenceAuto:'yes'}}))
 })

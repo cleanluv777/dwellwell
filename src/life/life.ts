@@ -6,7 +6,7 @@ import { Stage } from './stage'
 import { Hud } from './hud'
 import { Behavior } from './behavior'
 import { candidates, choices, labels, poolExit, type Site } from './interaction'
-import { advance, fresh, history, newDevices } from './model'
+import { advance, fresh, history } from './model'
 import { blocked, clamp, distance, entryLeaf, extras, input, intersects, Motion, openDoors, panelStand, poolBlocked, radius, spawn, type Rect } from './navigation'
 import { openSave, restore, transfer } from './storage'
 
@@ -83,7 +83,7 @@ export class Life {
           const raw=await transfer()
           if(this.session!==id)return
           if(raw!==undefined){
-            this.original=raw
+            this.original=structuredClone(raw) // 备份与正在使用的对象脱钩，原档保持进入时逐字段一致。
             const data=restore(raw)
             const keep=activeAlert(s)?{incident:s.incident,alert:s.alert}:{}
             Object.assign(s,data.house,keep) // 已有未解除事件优先。
@@ -100,9 +100,8 @@ export class Life {
         this.first=false
       }
       const p=this.p
-      s.appliances??=newDevices()
-      s.appliances.cooking=s.appliances.shower=false
-      s.appliances.computer=p.rest?.action==='UseComputer'
+      s.env.cooking=s.env.shower=false
+      s.computer=p.rest?.action==='UseComputer'
       s.paused=false;s.layer='none';s.cutaway=false;s.mode='overview';s.selected=null;s.time=p.minute/60
       this.stage.entry=+p.entry;this.leaf=entryLeaf(+p.entry)
       if(!p.swimming&&this.hit(p.x,p.z)){Object.assign(p,spawn);p.rest=null} // 存档站位因门状态失效时安全复位。
@@ -141,7 +140,7 @@ export class Life {
     this.camera.clear()
     this.stage?.reset()
     this.state.paused=this.pauseBefore
-    if(this.state.appliances)this.state.appliances.cooking=this.state.appliances.shower=this.state.appliances.computer=false
+    this.state.env.cooking=this.state.env.shower=false;this.state.computer=false
     this.hud.root.hidden=true;this.hud.close()
     this.hud.root.classList.remove('quiet');document.body.classList.remove('living') // 恢复原页面的 HUD 和布局。
     this.target=undefined;this.selected=''
@@ -220,7 +219,7 @@ export class Life {
       case 'confirm':
         this.behavior.stop(p,s,true)
         this.p=fresh()
-        Object.assign(s,initialState(),{time:8,bedside:undefined,appliances:newDevices(),lights:{},climate:{}}) // 清除生活关联状态并保留同一共享对象。
+        Object.assign(s,initialState(),{time:8,bedside:undefined,computer:false,lights:{},climate:{}}) // 清除生活关联状态并保留同一共享对象。
         this.stage!.entry=1
         this.save(true);this.refresh();this.pause(false);this.camera.reset(this.p.yaw);break
       case 'reset':

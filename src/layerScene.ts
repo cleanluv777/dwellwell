@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { layers, rooms, sunlight, weather, type State } from './simulation'
-import { layerDefaults, palettes, roomField, scenario,
-  type Metric, type Scenario, type Room } from './layerData'
+import { activityPlayback, activityRoute, family, layerDefaults, palettes, roomField, scenario,
+  type Member, type Metric, type Scenario, type Room } from './layerData'
 
 const floorVertex = `
   varying vec2 st;
@@ -159,6 +159,73 @@ function airborne() {
   return {points,material,populate}
 }
 
+class ActivityRoute {
+  readonly group = new THREE.Group()
+  readonly member: Member
+  private readonly playback: ReturnType<typeof activityPlayback>
+  private readonly marker = new THREE.Mesh(
+    new THREE.SphereGeometry(.075, 14, 10),
+    new THREE.MeshBasicMaterial({ color: '#fff7d6', toneMapped: false }),
+  )
+  private readonly halo = new THREE.Mesh(
+    new THREE.RingGeometry(.11, .16, 28),
+    new THREE.MeshBasicMaterial({ color: '#4b2a16', transparent: true, opacity: .72, toneMapped: false }),
+  )
+  private readonly materials: THREE.Material[] = []
+
+  constructor(member: Member) {
+    this.member = member
+    const route = activityRoute(member)
+    this.playback = activityPlayback(route)
+    this.group.visible = false
+    const ink = new THREE.MeshBasicMaterial({ color: '#61351a', transparent: true, opacity: .88, depthWrite: false, toneMapped: false })
+    const stop = new THREE.MeshBasicMaterial({ color: '#ffedb2', transparent: true, opacity: .86, depthWrite: false, toneMapped: false })
+    this.materials.push(ink, stop, this.marker.material as THREE.Material, this.halo.material as THREE.Material)
+    const path = new THREE.CurvePath<THREE.Vector3>()
+    for (let i = 1; i < route.length; i++) {
+      path.add(new THREE.LineCurve3(new THREE.Vector3(route[i-1].x, .228, route[i-1].z),
+        new THREE.Vector3(route[i].x, .228, route[i].z)))
+    }
+    if (path.curves.length) {
+      const line = new THREE.Mesh(new THREE.TubeGeometry(path, 96, .022, 5, false), ink)
+      line.renderOrder = 8
+      this.group.add(line)
+    }
+    for (const point of route) {
+      const radius = .055 + Math.sqrt(point.seconds) * .012
+      const ring = new THREE.Mesh(new THREE.RingGeometry(radius * .62, radius, 24), stop)
+      ring.rotation.x = -Math.PI / 2
+      ring.position.set(point.x, .23, point.z)
+      ring.renderOrder = 9
+      this.group.add(ring)
+    }
+    this.halo.rotation.x = -Math.PI / 2
+    this.halo.position.y = .229
+    this.halo.renderOrder = 9
+    this.marker.renderOrder = 10
+    this.group.add(this.halo, this.marker)
+  }
+
+  update(seconds: number) {
+    if (!this.group.visible) return
+    const sample = this.playback.sample(seconds)
+    this.marker.position.set(sample.x, .31, sample.z)
+    this.halo.position.set(sample.x, .229, sample.z)
+  }
+
+  sample(at: number) {
+    return this.playback.sample(at)
+  }
+
+  get loop() {
+    return this.playback.loop
+  }
+
+  setDepthTest(enabled: boolean) {
+    for (const material of this.materials) material.depthTest = enabled
+  }
+}
+
 type Reading = ReturnType<ReturnType<typeof roomSurface>['fill']>
 export class LayerScene {
   readonly group = new THREE.Group()
@@ -169,6 +236,12 @@ export class LayerScene {
   // 最近 512 个轨迹点预分配，切换数据源时重写缓冲区。
   private route=new THREE.Line(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(512*3),3)),
     new THREE.LineBasicMaterial({color:0x144947,depthTest:false,transparent:true,opacity:.88}))
+  private readonly routes = new Map<Member, ActivityRoute>()
+  private activeRoute?: ActivityRoute
+  private clock = 0
+  private activityTime = 0
+  private activitySpeed = 16
+  private activityPaused = false
   private key = ''
   private reference?: Scenario
   private lastLayer = 'none'
@@ -179,17 +252,70 @@ export class LayerScene {
     this.group.add(this.route) // 与原有图层同步隐藏。
     this.group.visible = false
     this.group.add(...this.surfaces.map(m=>m.mesh),this.air.points)
+    for (const member of Object.keys(family) as Member[]) {
+      const route = new ActivityRoute(member)
+      this.routes.set(member, route)
+      this.group.add(route.group)
+    }
+  }
+
+  get activityPlaying() {
+    return Boolean(this.activeRoute)
+  }
+
+  get activityStatus() {
+    if (!this.activeRoute) return undefined
+    const at = this.activityTime % this.activeRoute.loop
+    const sample = this.activeRoute.sample(at)
+    return { member: this.activeRoute.member, progress: at / this.activeRoute.loop,
+      room: sample.room, seconds: sample.seconds, moving: sample.moving,
+      paused: this.activityPaused, speed: this.activitySpeed }
+  }
+
+  get activitySpeedValue() {
+    return this.activitySpeed
+  }
+
+  startActivityRoute(member: Member) {
+    this.stopActivityRoute()
+    const route = this.routes.get(member)
+    if (!route) return
+    this.activeRoute = route
+    this.activityTime = 0
+    this.activityPaused = false
+    route.group.visible = true
+    route.setDepthTest(false)
+    route.update(0)
+  }
+
+  stopActivityRoute() {
+    if (this.activeRoute) this.activeRoute.group.visible = false
+    this.activeRoute = undefined
+  }
+
+  toggleActivityPause() {
+    if (this.activeRoute) this.activityPaused = !this.activityPaused
+  }
+
+  setActivitySpeed(speed: number) {
+    this.activitySpeed = speed === 8 || speed === 32 ? speed : 16
   }
 
   apply(s:State, overhead:boolean, pixelRatio:number) {
     const o = this.options, layer = s.layer
     if (this.lastLayer !== layer) {
       this.lastLayer = layer
+      this.stopActivityRoute()
       this.reference = undefined
       o.comparing = false
       o.focus = ''
       this.key = ''
     }
+    if (layer === 'activity' && o.member !== 'all' && this.activeRoute !== this.routes.get(o.member)) {
+      this.stopActivityRoute()
+    }
+    if (layer !== 'activity' || o.member === 'all') this.stopActivityRoute()
+    this.activeRoute?.setDepthTest(!overhead)
     this.group.visible = layer !== 'none'
     if (layer === 'none') return
     const current = scenario(s,o,sunlight(s.time).factor * weather[s.weather].factor)
@@ -230,6 +356,12 @@ export class LayerScene {
   }
 
   render(seconds:number) {
+    const delta = Math.max(0, seconds - this.clock)
+    this.clock = seconds
     if (this.group.visible && this.air.points.visible) this.air.material.uniforms.clock.value = seconds
+    if (this.group.visible && this.activeRoute) {
+      if (!this.activityPaused) this.activityTime += delta * this.activitySpeed / 16
+      this.activeRoute.update(this.activityTime)
+    }
   }
 }

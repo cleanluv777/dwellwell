@@ -8,11 +8,18 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js'
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { LayerScene } from './layerScene'
 import { type Room } from './layerData'
 import { Resident } from './resident'
 import { CinemaScreen, Rain, Smoke, waterNormals } from './effects'
-import { devices, home, incidents, initialState, waterLevel, layers, energy, activeAlert, rooms, smartRooms,
+import { SkyDome, skyPalettes } from './sky'
+import { applyGroundTexture, applyModelTextures, groundGeometry, loadSurfaceTextures, type SurfaceLibrary } from './materials'
+import { devices, home, incidents, initialState, lightingAt, waterLevel, layers, energy, activeAlert, rooms, smartRooms,
   sunlight, tankCapacity, weather, type SmartRoom, type State } from './simulation'
 
 type Point = [number, number, number]
@@ -32,9 +39,13 @@ type Standard = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
 
 export const views: Record<string, { title: string; camera: Point; target: Point }> = {
   overview: { title: '别墅总览', camera: [18.4, 16.9, 25.4], target: [0, .90, 2.15] },
+  exterior: { title: '南向外观', camera: [16, 4.8, 27.5], target: [0, 2.6, 2.2] },
   plan: { title: '户型俯视', camera: [.01, 26.8, 2.1], target: [0, .10, .45] },
   section: { title: '三维剖视', camera: [5, 16.6, 14.8], target: [0, .1, .35] },
   living: { title: '客厅视点', camera: [-4.72, 1.76, 1.35], target: [-.23, 1.15, 3.21] },
+  window: { title: '客厅南窗', camera: [-3.7, 1.75, .6], target: [-3.25, 1.4, 4.1] },
+  kitchenWindow: { title: '厨房南窗', camera: [4.75, 1.8, .7], target: [4.58, 1.55, 4.1] },
+  vent: { title: '通风视点', camera: [-4.8, 2.35, .55], target: [1.1, 1.25, 3.0] },
   primary: { title: '主卧视点', camera: [-2.46, 1.75, -2.27], target: [-4.83, 1.17, -2.21] },
   study: { title: '次卧视点', camera: [1.36, 1.75, -2.24], target: [-1.03, 1.16, -2.19] },
   kitchen: { title: '厨房视点', camera: [3.47, 1.75, 3.35], target: [6.08, 1.17, 2.53] },
@@ -56,6 +67,7 @@ const cinemaViews: Partial<Record<string, { camera: Point; target: Point }>> = {
 }
 
 const ROOT = import.meta.env.BASE_URL + 'models/'
+const TEXTURE_ROOT = import.meta.env.BASE_URL + 'textures/'
 const FLOOR = .193
 const up = new THREE.Vector3(0, 1, 0)
 const toVector = (p: Point) => new THREE.Vector3(...p)
@@ -69,20 +81,25 @@ class Flow {
   private readonly line: THREE.Mesh
   private readonly dots: THREE.Mesh[]
   private readonly path: THREE.CurvePath<THREE.Vector3>
+  private readonly speed: number
   readonly group = new THREE.Group()
 
-  constructor(points: Point[], color: number) {
+  constructor(points: Point[], color: number, style: { tube?: number; dot?: number; count?: number
+    opacity?: number; speed?: number; depthTest?: boolean } = {}) {
     this.path = new THREE.CurvePath()
     for (let i = 1; i < points.length; i++) {
       this.path.add(new THREE.LineCurve3(toVector(points[i - 1]), toVector(points[i])))
     }
-    const material = new THREE.MeshBasicMaterial({ color, depthTest: false, toneMapped: false, transparent: true, opacity: .70 })
-    this.line = new THREE.Mesh(new THREE.TubeGeometry(this.path, 64, .027, 5, false), material)
+    this.speed = style.speed ?? .24
+    const depthTest = style.depthTest ?? false
+    const material = new THREE.MeshBasicMaterial({ color, depthTest, toneMapped: false, transparent: true,
+      opacity: style.opacity ?? .70 })
+    this.line = new THREE.Mesh(new THREE.TubeGeometry(this.path, 64, style.tube ?? .027, 5, false), material)
     this.line.renderOrder = 20
     this.group.add(this.line)
-    const dot = new THREE.SphereGeometry(.085, 10, 7)
-    const dotMaterial = new THREE.MeshBasicMaterial({ color, depthTest: false, toneMapped: false })
-    this.dots = Array.from({ length: 11 }, () => {
+    const dot = new THREE.SphereGeometry(style.dot ?? .085, 10, 7)
+    const dotMaterial = new THREE.MeshBasicMaterial({ color, depthTest, toneMapped: false })
+    this.dots = Array.from({ length: style.count ?? 11 }, () => {
       const mesh = new THREE.Mesh(dot, dotMaterial)
       mesh.renderOrder = 21
       this.group.add(mesh)
@@ -93,13 +110,16 @@ class Flow {
 
   update(elapsed: number) {
     if (!this.group.visible) return
-    for (const [i, dot] of this.dots.entries()) dot.position.copy(this.path.getPoint((elapsed * .24 + i / this.dots.length) % 1))
+    for (const [i, dot] of this.dots.entries()) dot.position.copy(this.path.getPoint((elapsed * this.speed + i / this.dots.length) % 1))
   }
 }
 
 export class HouseScene {
   private readonly world = new THREE.Scene()
   private readonly renderer: THREE.WebGLRenderer
+  private composer?: EffectComposer
+  private renderPass?: RenderPass
+  private gtao?: GTAOPass
   private readonly camera = new THREE.PerspectiveCamera(45, 1, .055, 100)
   private readonly controls: OrbitControls
   private readonly sun = new THREE.DirectionalLight(0xffe7c4, 3.1)
@@ -119,6 +139,10 @@ export class HouseScene {
   private readonly waterNormalMap = waterNormals()
   private readonly nightSky=new THREE.Color('#1c304e') // 夜空底色。
   private readonly sky = new THREE.Color('#dce5dd')
+  private readonly skyDome = new SkyDome()
+  private sunnyEnvironment?: THREE.Texture
+  private overcastEnvironment?: THREE.Texture
+  private surfaces?: SurfaceLibrary
   private readonly groundMaterial = new THREE.MeshStandardMaterial({ color: '#bacbbd', roughness: 1 })
   private elapsed = 0
   private readonly halo = new THREE.Group()
@@ -131,6 +155,10 @@ export class HouseScene {
   private readonly bounds = new THREE.Box3()
   private storedWater = 120
   private garageClose = 0
+  private windowOpenAmount = 0
+  private kitchenWindowAmount = 0
+  private windowSash?: THREE.Group
+  private kitchenSash?: THREE.Group
   private readonly waterGauge = new THREE.Mesh(new THREE.BoxGeometry(.082, .66, .018),
     new THREE.MeshBasicMaterial({ color: '#59c6ea', toneMapped: false }))
   private readonly poolAlarm = new Flow([[-8.53,.18,6.06],[-2.30,.18,6.06],[-2.30,.18,9.35],
@@ -160,10 +188,36 @@ export class HouseScene {
     [5.68,1.47,-3.48],[5.68,1.45,.14],[3.7,1.45,.14]], 0x28c890)
   private readonly gridFlow = new Flow([[7.78,1.92,4.28],[6.68,1.92,4.28],[6.68,1.42,-1.43],
     [6.15,1.42,-1.43],[6.15,1.42,.60],[3.7,1.42,.60]], 0xf5ab4f)
+  // 光伏发电超出家庭负载时，余电反向送回电网。
+  private readonly exportFlow = new Flow([[3.7,1.42,.60],[6.15,1.42,.60],[6.15,1.42,-1.43],
+    [6.68,1.42,-1.43],[6.68,1.92,4.28],[7.78,1.92,4.28]], 0x5b8def)
   private readonly rainFlow = new Flow([[-2.47,5.68,.62],[-2.47,3.26,4.54],[-6.90,3.20,4.54],
     [-6.90,.51,4.50],[-6.90,.51,3.71],[-7.33,.73,3.71]], 0x4bc6ed)
   private readonly irrigationFlow = new Flow([[-7.33,.25,4.07],[-7.76,.23,4.08],[-7.77,.14,5.15],
     [-9.05,.14,5.15],[-9.08,.14,3.69],[-9.37,.16,2.70]], 0x8de9c4)
+  private readonly ventIn = new Flow([[-3.98,1.15,5.40],[-3.98,1.25,4.10],[-3.98,1.25,3.20],
+    [-3.35,1.35,2.50],[-2.35,1.55,1.30],[-2.35,2.15,1.30]], 0x5fc8ff,
+    { tube: .005, dot: .018, count: 24, opacity: .36, speed: .16, depthTest: true })
+  private readonly ventOut = new Flow([[-2.35,2.30,1.30],[-3.10,2.32,2.30],[-3.80,2.28,3.30],
+    [-3.98,2.25,4.10],[-3.98,2.25,5.40]], 0xffb45c,
+    { tube: .005, dot: .018, count: 20, opacity: .34, speed: .13, depthTest: true })
+  private readonly kitchenVentIn = new Flow([[4.33,1.50,5.40],[4.33,1.55,4.10],[4.33,1.50,3.20],
+    [3.65,1.55,2.40],[3.20,1.65,1.80]], 0x5fc8ff,
+    { tube: .005, dot: .018, count: 20, opacity: .36, speed: .16, depthTest: true })
+  private readonly kitchenVentOut = new Flow([[3.20,2.30,1.80],[3.70,2.32,2.60],[4.15,2.28,3.40],
+    [4.33,2.25,4.10],[4.33,2.25,5.40]], 0xffb45c,
+    { tube: .005, dot: .018, count: 18, opacity: .34, speed: .13, depthTest: true })
+  private readonly ventCrossIn = new Flow([[-3.98,1.15,5.40],[-3.98,1.25,4.10],[-3.98,1.25,3.20],
+    [-2.60,1.35,2.50],[-1.00,1.40,2.20],[1.40,1.40,2.20],[3.20,1.45,2.50],
+    [4.15,1.50,3.20],[4.33,1.55,3.95]], 0x5fc8ff,
+    { tube: .005, dot: .018, count: 30, opacity: .36, speed: .14, depthTest: true })
+  private readonly ventCrossOut = new Flow([[4.33,1.65,3.95],[4.33,1.65,4.10],[4.33,1.65,5.40]], 0xffb45c,
+    { tube: .005, dot: .018, count: 12, opacity: .38, speed: .15, depthTest: true })
+  private readonly flows = [
+    this.pvFlow, this.gridFlow, this.exportFlow, this.rainFlow, this.irrigationFlow,
+    this.ventIn, this.ventOut, this.kitchenVentIn, this.kitchenVentOut,
+    this.ventCrossIn, this.ventCrossOut, this.poolAlarm,
+  ] as const
   private readonly ray = new THREE.Raycaster()
   private readonly floor = new THREE.Plane(up,-.204)
   private readonly probe = document.getElementById('probe')!
@@ -226,7 +280,7 @@ export class HouseScene {
     pmrem.dispose()
 
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(220, 220),
+      groundGeometry(),
       this.groundMaterial,
     )
     ground.rotation.x = -Math.PI / 2
@@ -243,8 +297,8 @@ export class HouseScene {
     this.alarmLight.visible = false
     this.waterGauge.position.set(-7.33, .39, 4.045)
     this.world.add(ground, this.sun, this.sun.target, this.fill, this.alarmLight,
-      this.pvFlow.group, this.gridFlow.group, this.rainFlow.group, this.irrigationFlow.group,
-      this.poolAlarm.group, this.rain.drops, this.rain.ripples, this.smoke.group, this.waterGauge,
+      this.skyDome.mesh, ...this.flows.map(flow => flow.group),
+      this.rain.drops, this.rain.ripples, this.smoke.group, this.waterGauge,
       ...this.roomLights.map(fixture => fixture.light))
     this.bedside[0].position.set(-3.295,1.10,-3.27) // 主卧右侧床头柜。
     this.bedside[1].position.set(.21,1.10,-3.29) // 次卧右侧床头柜。
@@ -267,13 +321,32 @@ export class HouseScene {
     this.bindNavigation()
     new ResizeObserver(() => this.resize()).observe(host)
     this.resize()
+    this.setupPostProcessing()
     this.renderer.setAnimationLoop(t => this.render(t))
+  }
+
+  private setupPostProcessing() {
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+    this.composer = new EffectComposer(this.renderer, target)
+    this.composer.setPixelRatio(this.renderer.getPixelRatio())
+    this.renderPass = new RenderPass(this.world, this.camera)
+    this.gtao = new GTAOPass(this.world, this.camera, 1, 1)
+    this.gtao.blendIntensity = .85
+    this.gtao.updateGtaoMaterial({ radius: 1.05, distanceExponent: 1, thickness: 1.3, scale: 1.15,
+      samples: 16, distanceFallOff: 1, screenSpaceRadius: false })
+    this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4,
+      radiusExponent: 1, rings: 2, samples: 12 })
+    this.composer.addPass(this.renderPass)
+    this.composer.addPass(this.gtao)
+    this.composer.addPass(new OutputPass())
+    this.composer.setPixelRatio(this.renderer.getPixelRatio())
+    this.composer.setSize(this.host.clientWidth, this.host.clientHeight)
   }
 
   async load(state=this.state) {
     this.state=state
     const mtl = new MTLLoader().loadAsync(ROOT + 'stool.mtl')
-    const [villa, fbx, stool, blockers] = await Promise.all([
+    const [villa, fbx, stool, blockers, sunnyHdr, overcastHdr, surfaces] = await Promise.all([
       new GLTFLoader().loadAsync(ROOT + 'dwellwell.glb'),
       new FBXLoader().loadAsync(ROOT + 'resident.fbx'),
       mtl.then(materials => {
@@ -284,9 +357,17 @@ export class HouseScene {
         if (!response.ok) throw new Error('漫游碰撞配置读取失败')
         return response.json() as Promise<Box2[]>
       }),
+      new HDRLoader().loadAsync(TEXTURE_ROOT + 'sky_partly.hdr').catch(() => undefined),
+      new HDRLoader().loadAsync(TEXTURE_ROOT + 'sky_overcast.hdr').catch(() => undefined),
+      loadSurfaceTextures(this.renderer.capabilities.getMaxAnisotropy()).catch(() => undefined),
     ])
     this.model = villa.scene
     this.world.add(this.model)
+    if (surfaces) {
+      this.surfaces = surfaces
+      applyModelTextures(this.model, surfaces)
+      applyGroundTexture(this.groundMaterial, surfaces)
+    }
     this.blockers = blockers
     const fixtures = this.roomLights.flatMap(({ room: { fixture } }) =>
       ['Left', 'Right'].map(side => (fixture === 'Living' ? 'Curtain' : fixture + 'Curtain') + side))
@@ -350,6 +431,15 @@ export class HouseScene {
         mesh.receiveShadow = true
       })
     }
+    if (sunnyHdr || overcastHdr) {
+      const pmrem = new THREE.PMREMGenerator(this.renderer)
+      if (sunnyHdr) this.sunnyEnvironment = pmrem.fromEquirectangular(sunnyHdr).texture
+      if (overcastHdr) this.overcastEnvironment = pmrem.fromEquirectangular(overcastHdr).texture
+      sunnyHdr?.dispose()
+      overcastHdr?.dispose()
+      pmrem.dispose()
+    }
+    this.buildWindowSashes()
     this.life=new Life({
       house:this.model,world:this.world,stool,camera:this.camera,keys:this.keys,boxes:this.blockers,
       records:p=>{this.analysis.options.logs={today:p.today,all:p.all}},
@@ -364,6 +454,77 @@ export class HouseScene {
     this.apply(this.state)
   }
 
+  private buildWindowSashes() {
+    const windowNode = this.deck.get('LivingWindow')
+    const glass = windowNode?.children.find(child => child.userData.name === 'LivingWindow glass') as Standard | undefined
+    const trim = windowNode?.children.find(child => child.userData.name === 'LivingWindow trim') as Standard | undefined
+    if (!windowNode || !glass || !trim) throw new Error('模型缺少可开启的客厅窗扇')
+    glass.geometry.computeBoundingBox()
+    const glassMaterial = (glass.material as THREE.MeshStandardMaterial).clone()
+    glassMaterial.opacity = .23
+    glassMaterial.transparent = true
+    glassMaterial.depthWrite = false
+    glassMaterial.side = THREE.DoubleSide
+    const trimMaterial = (trim.material as THREE.MeshStandardMaterial).clone()
+    const living = this.sashes(glass.geometry.boundingBox!, 4, 1, glassMaterial, trimMaterial, 'LivingWindowSashes')
+    windowNode.add(living.group)
+    windowNode.remove(glass)
+    this.windowSash = living.open
+
+    const south = this.deck.get('SouthFacade')
+    if (!south) throw new Error('模型缺少南立面')
+    const combined = south.children.find(child => child.userData.name === 'SouthFacade glass')
+    if (combined) south.remove(combined)
+    const kitchen = this.sashes(
+      new THREE.Box3(new THREE.Vector3(3.78, 1.13, 4.1), new THREE.Vector3(5.98, 2.54, 4.1)),
+      2, 0, glassMaterial, trimMaterial, 'KitchenWindowSashes',
+    )
+    south.add(kitchen.group)
+    this.kitchenSash = kitchen.open
+    const entryGlass = new THREE.Mesh(new THREE.BoxGeometry(.051, 2.15, .93), glassMaterial)
+    entryGlass.name = 'EntryDoorGlass'
+    entryGlass.position.set(3.105, 1.25, 4.55)
+    entryGlass.receiveShadow = true
+    south.add(entryGlass)
+  }
+
+  private sashes(bounds: THREE.Box3, panes: number, openIndex: number,
+    glassMaterial: THREE.Material, trimMaterial: THREE.Material, name: string) {
+    const width = bounds.max.x - bounds.min.x
+    const height = bounds.max.y - bounds.min.y
+    const centerY = (bounds.min.y + bounds.max.y) / 2
+    const depth = (bounds.min.z + bounds.max.z) / 2
+    const paneWidth = width / panes
+    const group = new THREE.Group()
+    group.name = name
+    let open: THREE.Group | undefined
+    for (let i = 0; i < panes; i++) {
+      const hinge = new THREE.Group()
+      hinge.position.set(bounds.min.x + paneWidth * i, centerY, depth)
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(paneWidth - .06, height - .08, .014), glassMaterial)
+      pane.position.set(paneWidth / 2, 0, 0)
+      pane.receiveShadow = true
+      // A slim sash border makes the moving leaf readable when it swings outward.
+      const top = new THREE.Mesh(new THREE.BoxGeometry(paneWidth - .025, .045, .034), trimMaterial)
+      top.position.set(paneWidth / 2, height / 2 - .035, 0)
+      const bottom = top.clone()
+      bottom.position.y = -height / 2 + .035
+      const left = new THREE.Mesh(new THREE.BoxGeometry(.04, height - .035, .034), trimMaterial)
+      left.position.set(.035, 0, 0)
+      const right = left.clone()
+      right.position.x = paneWidth - .035
+      for (const frame of [top, bottom, left, right]) {
+        frame.castShadow = true
+        frame.receiveShadow = true
+      }
+      hinge.add(pane, top, bottom, left, right)
+      group.add(hinge)
+      if (i === openIndex) open = hinge
+    }
+    if (!open) throw new Error('可开窗扇索引无效')
+    return { group, open }
+  }
+
   apply(state: State) {
     this.state = state
     this.bedside[0].intensity=state.bedside?.primary?2:0
@@ -374,16 +535,17 @@ export class HouseScene {
     this.sun.position.set(-Math.sin(day.azimuth) * reach, Math.sin(day.elevation) * 25 + .3, Math.cos(day.azimuth) * reach)
     this.sun.intensity = (.2 + 2.9 * day.factor) * weather[state.weather].factor
     this.sun.color.set(rainy ? '#bbcde3' : day.factor > .68 ? '#fff0da' : '#ffcf99')
-    this.sky.set(rainy ? '#9aaaaf' : '#dce5dd')
-    const daylight=THREE.MathUtils.smoothstep(state.time,5,7)*(1-THREE.MathUtils.smoothstep(state.time,17,19)) // 晨昏两小时内平滑过渡。
-    this.sky.lerp(this.nightSky,1-daylight) // 按夜色权重调和背景与雾。
-    this.sun.intensity*=daylight
+    const palette = skyPalettes[state.weather]
+    const exposure = .62 + .38 * day.factor
+    this.sky.set(palette.horizon).multiplyScalar(exposure)
     this.world.fog?.color.copy(this.sky)
-    this.groundMaterial.color.set(rainy ? '#94a4a0' : '#bacbbd').lerp(this.nightSky,1-daylight) // 远景同步变暗。
+    this.skyDome.update(state.weather, this.sun.position, day.factor, this.elapsed)
+    this.groundMaterial.color.set(rainy ? '#b6c0b4' : '#ffffff')
+    const environment = rainy || state.weather === 'overcast' ? this.overcastEnvironment : this.sunnyEnvironment
+    if (environment) this.world.environment = environment
     this.fill.color.set(rainy ? '#d1dfee' : '#f2f5ef')
     this.fill.intensity = rainy ? .94 : .93 + .53 * day.factor
-    this.fill.intensity*=.32+.68*daylight
-    this.world.environmentIntensity = .03+.09*daylight+.13*day.factor
+    this.world.environmentIntensity = .16 + .16 * day.factor
     for (const name of ['Roof', 'GarageRoof', 'SouthFacade', 'EastFacade']) {
       const target = this.deck.get(name)
       if (target) target.visible = !state.cutaway
@@ -396,7 +558,16 @@ export class HouseScene {
     const result = energy(state)
     this.pvFlow.group.visible = state.mode === 'green' && result.fromSolar > .02
     this.gridFlow.group.visible = state.mode === 'green' && result.grid > .02
+    this.exportFlow.group.visible = state.mode === 'green' && result.surplus > .02
     this.rainFlow.group.visible = state.mode === 'green' && rainy
+    const venting = state.mode === 'comfort'
+    const cross = state.windowOpen && state.kitchenWindowOpen
+    this.ventIn.group.visible = venting && state.windowOpen && !state.kitchenWindowOpen
+    this.ventOut.group.visible = this.ventIn.group.visible
+    this.kitchenVentIn.group.visible = venting && state.kitchenWindowOpen && !state.windowOpen
+    this.kitchenVentOut.group.visible = this.kitchenVentIn.group.visible
+    this.ventCrossIn.group.visible = venting && cross
+    this.ventCrossOut.group.visible = venting && cross
     for (const [mesh, original] of this.materialDefaults) {
       mesh.material.color.copy(original.color)
       mesh.material.emissive.copy(original.glow)
@@ -926,6 +1097,10 @@ export class HouseScene {
     this.camera.zoom = this.viewZoom()
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height)
+    if (this.composer) {
+      this.composer.setPixelRatio(this.renderer.getPixelRatio())
+      this.composer.setSize(width, height)
+    }
   }
 
   private render(now: number) {
@@ -962,10 +1137,17 @@ export class HouseScene {
     this.garageClose = THREE.MathUtils.lerp(this.garageClose, closing ? 1 : 0, this.state.paused ? (this.life?.active?0:1) : 1 - Math.exp(-step * 4))
     const door = this.deck.get('GarageDoor')
     if (door) door.rotation.x = -this.garageClose * Math.PI / 2
+    const livingOpening = this.state.windowOpen
+    this.windowOpenAmount = THREE.MathUtils.lerp(this.windowOpenAmount, livingOpening ? 1 : 0, this.state.paused ? 1 : 1 - Math.exp(-step * 7))
+    if (this.windowSash) this.windowSash.rotation.y = -this.windowOpenAmount * 1.28
+    const kitchenOpening = this.state.kitchenWindowOpen
+    this.kitchenWindowAmount = THREE.MathUtils.lerp(this.kitchenWindowAmount, kitchenOpening ? 1 : 0, this.state.paused ? 1 : 1 - Math.exp(-step * 7))
+    if (this.kitchenSash) this.kitchenSash.rotation.y = -this.kitchenWindowAmount * 1.28
     this.updateWater(step)
-    for (const flow of [this.pvFlow, this.gridFlow, this.rainFlow, this.irrigationFlow, this.poolAlarm]) flow.update(seconds)
+    for (const flow of this.flows) flow.update(seconds)
     this.camera.updateMatrixWorld()
     this.activeCamera = this.camera
+    this.skyDome.follow(this.camera)
     if (this.view === 'plan' && !this.tween && this.state.layer !== 'none') {
       const ortho = this.orthographic
       const h = this.camera.position.distanceTo(this.controls.target) * Math.tan(this.camera.getEffectiveFOV()*Math.PI/360)
@@ -984,7 +1166,11 @@ export class HouseScene {
     // 生活模式下阴影以约 24 Hz 刷新，镜头和骨骼仍逐帧更新。
     this.renderer.shadowMap.autoUpdate=!this.life?.active
     if(this.life?.active&&now-this.shadowAt>40){this.renderer.shadowMap.needsUpdate=true;this.shadowAt=now}
-    this.renderer.render(this.world, this.activeCamera)
+    if (this.composer) {
+      if (this.renderPass) this.renderPass.camera = this.activeCamera
+      if (this.gtao) this.gtao.enabled = this.activeCamera === this.camera
+      this.composer.render()
+    } else this.renderer.render(this.world, this.activeCamera)
     this.camera.getWorldDirection(this.look)
     this.compass.style.transform = 'rotate(' + (-Math.atan2(this.look.x, -this.look.z)) + 'rad)'
     this.positionTags()
@@ -1000,8 +1186,9 @@ export class HouseScene {
     const smoothing = this.state.paused ? 1 : 1 - Math.exp(-delta * 6.5)
     for (const fixture of this.roomLights) {
       const settings = roomSettings(this.state,fixture.id)
+      const lit = lightingAt(this.state, fixture.id)
       fixture.opening = THREE.MathUtils.lerp(fixture.opening, settings.curtain / 100, smoothing)
-      fixture.brightness = THREE.MathUtils.lerp(fixture.brightness, settings.brightness, smoothing)
+      fixture.brightness = THREE.MathUtils.lerp(fixture.brightness, lit.brightness, smoothing)
       fixture.kelvin = THREE.MathUtils.lerp(fixture.kelvin, settings.kelvin, smoothing)
       const prefix = fixture.room.fixture === 'Living' ? 'Curtain' : fixture.room.fixture + 'Curtain'
       for (const side of ['Left', 'Right']) {

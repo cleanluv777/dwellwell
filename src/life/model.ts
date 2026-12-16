@@ -16,7 +16,6 @@ export function fresh(){
     pending:[] as Incident[], exposure:0}
 }
 export type Player=ReturnType<typeof fresh>
-export const newDevices=()=>({cooling:false,purifier:false,hood:false,vent:false,computer:false,cooking:false,shower:false})
 export function space(p:Point){
   for(const r of rooms){
     const [a,b,c,d]=r.bounds
@@ -60,7 +59,7 @@ export function pour(p:Player,litres:number){
 const effort:Record<string,number>={Walk:4,Run:15,Swim:12,SwimIdle:5,Sleep:-13,LeanBack:-8,SitIdle:-6,UseComputer:3}
 export function advance(p:Player,s:State,minutes:number,action:string,position:Point=p){
   if(s.paused||p.minute>=1440||p.minute<0)return
-  const devices=s.appliances??=newDevices()
+  const devices=s.env // 1.4 起环境设备由 env 统一保存，生活模式直接读写同一份开关。
   const climate=s.climate??={}
   const room=space(position)
   while(minutes>1e-8){

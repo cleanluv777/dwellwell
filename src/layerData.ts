@@ -6,6 +6,65 @@ export type Metric = Exclude<Layer, 'none'>
 export type Room = typeof house.rooms[number]
 export const family = { senior: '老人', adult: '成人', child: '儿童' }
 export type Member = keyof typeof family
+export interface ActivityStop { x: number; z: number; seconds: number; room: string }
+export interface PlaybackSample {
+  index: number; x: number; z: number; room: string; seconds: number
+  progress: number; moving: boolean
+}
+export const activitySpeed = 16
+export const activityPause = .8
+
+export function activityRoute(member: Member): ActivityStop[] {
+  const entry = house.activity.find(({ resident }) => resident === member)
+  return entry ? entry.points.map(([x, z, seconds]) => ({
+    x, z, seconds,
+    room: house.rooms.find(({ bounds: [a, b, c, d] }) => x >= a && x <= c && z >= b && z <= d)?.id ?? '',
+  })) : []
+}
+
+// Each stop keeps its sampled dwell time at 16× speed. The short travel legs make
+// the change of room readable without inventing new household data.
+export function activityPlayback(route: ActivityStop[], speed = activitySpeed) {
+  const legs: { kind: 'dwell' | 'move'; index: number; start: number; duration: number }[] = []
+  let total = 0
+  for (const [index, stop] of route.entries()) {
+    const duration = stop.seconds / speed
+    legs.push({ kind: 'dwell', index, start: total, duration })
+    total += duration
+    if (index < route.length - 1) {
+      const next = route[index + 1]
+      const duration = Math.min(1.1, .38 + Math.hypot(next.x - stop.x, next.z - stop.z) * .18)
+      legs.push({ kind: 'move', index, start: total, duration })
+      total += duration
+    }
+  }
+  const totalDwell = route.reduce((sum, stop) => sum + stop.seconds, 0)
+  const loop = total + activityPause
+  const sample = (at: number): PlaybackSample => {
+    const routeEnd = Math.max(0, route.length - 1)
+    if (!route.length) return { index: 0, x: 0, z: 0, room: '', seconds: 0, progress: 0, moving: false }
+    const elapsed = ((at % loop) + loop) % loop
+    for (const leg of legs) {
+      if (elapsed >= leg.start + leg.duration) continue
+      const stop = route[leg.index]
+      const local = Math.max(0, (elapsed - leg.start) / leg.duration)
+      if (leg.kind === 'dwell') {
+        return { index: leg.index, x: stop.x, z: stop.z, room: stop.room, seconds: stop.seconds,
+          progress: elapsed / loop, moving: false }
+      }
+      const next = route[leg.index + 1]
+      const mix = local * local * (3 - 2 * local)
+      return { index: Math.min(routeEnd, leg.index + 1), x: stop.x + (next.x - stop.x) * mix,
+        z: stop.z + (next.z - stop.z) * mix, room: next.room, seconds: next.seconds,
+        progress: elapsed / loop, moving: true }
+    }
+    const stop = route[routeEnd]
+    return { index: routeEnd, x: stop.x, z: stop.z, room: stop.room, seconds: stop.seconds,
+      progress: elapsed / loop, moving: false }
+  }
+  return { legs, total, loop, totalDwell, sample }
+}
+
 export const palettes = {
   temperature: ['#275bc9', '#40bede', '#9bdfa8', '#ffbf52', '#df4633'],
   humidity: ['#e7f7ed', '#80e1e2', '#30aacd', '#2867cc', '#333582'],
@@ -18,7 +77,6 @@ export const devices = {
 export type Switch = keyof typeof devices
 export function layerDefaults() {
   return {
-    cooling: false, cooking: false, shower: false, vent: false, hood: false, purifier: false,
     opacity: 74, labels: true, contours: true, motion: true,
     source:'family' as 'family'|'today'|'all', logs:undefined as undefined|{today:History,all:History},
     member: 'all' as Member | 'all',
@@ -38,13 +96,23 @@ export function roomStops(id: string, member: Options['member']) {
 }
 
 export function scenario(s: State, options: Options, sun: number) {
+  const daylight = Math.sin(Math.max(0, Math.min(1, (s.time - 6) / 12)) * Math.PI)
+  const rain = s.weather === 'rain'
+  const overcast = s.weather === 'overcast'
+  const cloudy = s.weather === 'cloudy'
+  const outdoor = {
+    temperature: 18 + 10 * daylight - (rain ? 2 : overcast ? 1 : cloudy ? .5 : 0),
+    humidity: rain ? 82 : overcast ? 70 : cloudy ? 62 : 52,
+    particles: rain ? 5 : overcast ? 8 : cloudy ? 7 : 6,
+  }
   return {
     source:options.source,activity:options.source==='family'?undefined:options.logs?.[options.source],
     climate:s.climate?structuredClone(s.climate):undefined, // 给基准对比保存各房间环境偏移的独立快照。
     sun, time: s.time, sky: s.weather, rain: s.weather === 'rain' ? s.rainfall / 14 : 0,
     smoke: s.incident === 'smoke' && s.alert === 'pending',
-    member: options.member, cooling: options.cooling, cooking: options.cooking, shower: options.shower,
-    vent: options.vent, hood: options.hood, purifier: options.purifier,
+    member: options.member, outdoor, windowOpen: s.windowOpen, kitchenWindowOpen: s.kitchenWindowOpen,
+    cooling: s.env.cooling, cooking: s.env.cooking, shower: s.env.shower,
+    vent: s.env.vent, hood: s.env.hood, purifier: s.env.purifier,
   }
 }
 export type Scenario = ReturnType<typeof scenario>
@@ -58,6 +126,11 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
   const cooking = s.cooking || s.smoke
   const windowX = ({living:-3.42, primary:-4.49, study:-.57, kitchen:4.88} as Record<string,number>)[id]
   const south = lounge || kitchen
+  const cross = s.windowOpen && s.kitchenWindowOpen
+  const vent = (id === 'living' && s.windowOpen ? (cross ? .5 : .4) : 0)
+    || (id === 'kitchen' && s.kitchenWindowOpen ? (cross ? .46 : .36) : 0)
+    || (id === 'dining' && (s.windowOpen || s.kitchenWindowOpen) ? (cross ? .26 : .16) : 0)
+    || (id === 'hall' && (s.windowOpen || s.kitchenWindowOpen) ? .08 : 0)
   if (layer === 'activity') {
     // 按房间过滤生活网格，家庭预设仍按成员读取。
     const stops=s.source==='family'?roomStops(id,s.member):
@@ -68,6 +141,7 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
     }
   } else if (layer === 'temperature') {
     base = temp - (1-s.sun)*1.9 - Math.min(s.rain,1.5)*.72
+    base += (s.outdoor.temperature - base) * vent
     if (windowX !== undefined) sources.push([windowX + (s.time-12)*.15,south?3.72:-3.64,
       (south ? 3.6 : 1.55)*s.sun - 1.2*Math.min(s.rain,1),south ? 2.26 : 1.35,1.13])
     if (kitchen) sources.push([6.04,2.9,cooking?6.7:2.5,1.21,1.06])
@@ -78,6 +152,7 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
     if (bath && s.shower) sources.push([2.32,-3.46,3,1.5,1.5])
   } else if (layer === 'humidity') {
     base = humidity + (1-s.sun)*3 + Math.min(s.rain,2)*4.5
+    base += (s.outdoor.humidity - base) * vent
     if (windowX !== undefined) sources.push([windowX,south?3.96:-3.9, s.rain ? 10*s.rain : -5*s.sun,1.8,1.06])
     if (bath) {
       base += (s.shower?5:0) - (s.vent?11:0)
@@ -87,6 +162,7 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
     if (lounge && s.cooling) base -= 4
   } else {
     base = pm
+    base += (s.outdoor.particles - base) * vent * 1.35
     if (kitchen) {
       base += (cooking?9:0) - (s.hood?12:0)
       sources.push([6.04,2.9,(s.smoke?36:cooking?23:7)*(s.hood?.24:1),1.84,1.47])

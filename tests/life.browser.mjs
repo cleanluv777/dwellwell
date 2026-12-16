@@ -396,7 +396,7 @@ repair('损坏档保护、手动保存及电脑与游泳刷新恢复',async({pag
       r.onerror=()=>reject(r.error) // 透传读取错误。
     })
   }),'bad')
-  eq(await read(()=>[inspectHome().life.behavior.job?.action,inspectHome().state.appliances.computer]),['UseComputer',true])
+  eq(await read(()=>[inspectHome().life.behavior.job?.action,inspectHome().state.computer]),['UseComputer',true])
   await press('r');await place('pool');await press('e');await wait(()=>inspectHome().life.p.swimming)
   await saveReload();eq(await read(()=>inspectHome().life.p.swimming),true)
   await read(()=>{const l=inspectHome().life;l.p.x=-6.68;l.p.z=7}) // 从台阶旁的合法水面开始。
@@ -647,4 +647,58 @@ repair('二次返修 暂停时天气与倍率即时更新并持久化',async({pa
     const v=await transfer()
     return v.house.weather==='sunny'
   })
+})
+
+repair('二次返修 手动保存失败时保留保护与原档',async({press,enter,read,click,wait,eq,ok})=>{
+  const original=await read(async()=>{
+    const {openSave,transfer}=await import('/src/life/storage.ts')
+    const original={player:{version:1},house:inspectHome().state} // 残缺旧档进入保护流程。
+    await openSave();await transfer(original)
+    return JSON.stringify(original)
+  })
+  await enter()
+  ok(await read(()=>inspectHome().life.protectSave),'残缺档应进入保护')
+  await read(()=>{
+    const d=Object.getOwnPropertyDescriptor(IDBDatabase.prototype,'transaction')
+    window.transactionDescriptor=d;window.failNextWrite=true
+    Object.defineProperty(IDBDatabase.prototype,'transaction',{configurable:true,value:function(...args){
+      if(window.failNextWrite&&args[1]==='readwrite'){window.failNextWrite=false;throw new Error('模拟写入失败')} // 只让下一次读写事务失败。
+      return d.value.apply(this,args)
+    }})
+  })
+  await press('Space');await wait(()=>inspectHome().state.paused)
+  await click('#life-menu [data-l=save]')
+  await wait(()=>document.querySelector('#life-message').textContent.includes('保存失败'))
+  eq(await read(()=>inspectHome().life.protectSave),true) // 写入失败不得解除保护。
+  const same=()=>read(async expected=>{
+    const {transfer}=await import('/src/life/storage.ts')
+    return JSON.stringify(await transfer())===expected
+  },original)
+  ok(await same(),'失败后原档必须逐字段保留')
+  await read(()=>Object.defineProperty(IDBDatabase.prototype,'transaction',window.transactionDescriptor)) // 恢复真实事务。
+  await click('#life-menu [data-l=save]')
+  await wait(()=>document.querySelector('#life-message').textContent==='进度已保存')
+  eq(await read(()=>inspectHome().life.protectSave),false) // 成功提交后才解除保护。
+})
+
+repair('二次返修 载入失败后重试不受上次后台影响',async({page,read,click,wait,eq,ok})=>{
+  let requests=0
+  let release
+  const gate=new Promise(resolve=>{release=resolve})
+  await page.route('**/adult.glb',async route=>{requests++;await gate;await route.abort()}) // 首次进入在后台失败。
+  const cdp=await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:false})
+  await page.click('[data-mode=life]',{timeout:10000})
+  await wait(()=>inspectHome().life.active&&!inspectHome().life.ready)
+  const other=await page.context().newPage();await other.bringToFront() // 加载期间切到后台。
+  await wait(()=>inspectHome().life.interrupted===true)
+  release()
+  await wait(()=>document.querySelector('#life-menu [data-l=retry]')) // 后台失败同样给出重试入口。
+  eq(await read(()=>inspectHome().life.loading===undefined),true) // 失败的共享加载必须释放，重试才能重新请求。
+  await other.close();await page.bringToFront()
+  await page.unroute('**/adult.glb')
+  await click('#life-menu [data-l=retry]')
+  await wait(()=>inspectHome().life.ready)
+  eq(await read(()=>[inspectHome().state.paused,inspectHome().scene.navigation,inspectHome().life.hud.menu.length]),[false,'ready',0]) // 新会话不受上次后台影响。
+  ok(requests>=1,'重试必须重新请求模型')
 })

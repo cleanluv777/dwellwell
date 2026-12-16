@@ -1,6 +1,6 @@
 import { labels as actionNames } from './life/interaction'
 import { devices, family, layerDefaults, palettes, type Metric, type Options, type Switch } from './layerData'
-import { formatTime, layers, rooms, weather, type Layer, type State } from './simulation'
+import { formatTime, layers, rooms, ventilation, weather, type EnvironmentDevice, type Layer, type State } from './simulation'
 import type { LayerScene } from './layerScene'
 
 const el = (id:string) => document.getElementById(id)!
@@ -8,9 +8,9 @@ const toggles:Record<Metric,Switch[]> = {
   temperature:['cooling','cooking'], humidity:['shower','vent'], particles:['cooking','hood','purifier'], activity:[],
 }
 const notes = {
-  temperature: '窗边随日照变化。试着打开客厅空调，对比窗边与沙发区的温差。',
-  humidity: '打开淋浴，观察浴室水雾。再开启排风，或切换到雨天观察窗边。',
-  particles: '粒子密度表示相对浓度。开启烹饪，再试试油烟机和客厅净化。',
+  temperature: '窗边随日照和开窗变化。试着打开客厅空调，对比窗边与沙发区的温差。',
+  humidity: '打开淋浴，观察浴室水雾。再开启排风，或打开南窗比较室内外空气。',
+  particles: '粒子密度表示相对浓度。开启烹饪，再试试油烟机、客厅净化和开窗换气。',
   activity: '颜色越深，停留越集中。标签显示房间累计时长，未停留的房间留空。',
 }
 const name = {temperature:'室内温度', humidity:'相对湿度', particles:'PM2.5 浓度', activity:'活动热力'}
@@ -28,6 +28,7 @@ function controls(layer:Metric,o:Options) {
   const activity = layer==='activity'
   const env = activity ? '' : `
     <div class="switches">${toggles[layer].map(key=>toggle(key,devices[key])).join('')}</div>
+    <p id="field-windows" class="weather-note"></p>
     ${layer==='particles' ? '' : `
       <div class="section-label"><label for="field-time">日照与天气</label><output id="field-clock"></output></div>
       <input id="field-time" type="range" min="6" max="18" step=".1" value="12">
@@ -35,6 +36,20 @@ function controls(layer:Metric,o:Options) {
     <button id="compare-field" class="wide-secondary"></button>
     <p id="compare-note" hidden>左侧保留此刻的数值，调整参数后拖动分界线比较。对比时隐藏粒子。</p>`
   const members = activity ? choices('member', [['all','全家'], ...Object.entries(family)]) : ''
+  const route = activity ? `
+    <div class="route-controls">
+      <div class="route-actions">
+        <button id="play-route" type="button" class="wide-secondary" aria-pressed="false">回放路线</button>
+        <button id="pause-route" type="button" class="wide-secondary" aria-pressed="false" disabled>暂停回放</button>
+      </div>
+      <div class="route-speed">
+        <span>回放速度</span>
+        ${choices('speed', [['8', '8×'], ['16', '16×'], ['32', '32×']])}
+      </div>
+      <div class="route-progress" role="progressbar" aria-label="活动路线回放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="route-progress"></i></div>
+      <p id="route-status">选择一位成员后可回放其活动路线。</p>
+      <p id="route-note"></p>
+    </div>` : ''
   return `
     <div class="field-heading"><span><svg viewBox="0 0 24 24" aria-hidden="true">${icons[layer]}</svg></span>
       <div><small>空间分析 · 模拟</small><h1>${name[layer]}</h1></div>
@@ -42,7 +57,7 @@ function controls(layer:Metric,o:Options) {
     <section class="panel-section field-actions">
       ${choices('metric',[['temperature','温度'],['humidity','湿度'],['particles','PM2.5'],['activity','活动']])}
       <p>${notes[layer]}</p>
-      ${env}${activity?choices('source',[['family','家庭预设'],['today','玩家今天'],['all','生活累计']])+'<div id="activity-family">'+members+'</div><p id="life-summary"></p><button class="wide-secondary" id="clear-life">清除本次生活全部轨迹与统计</button>':''}
+      ${env}${activity?choices('source',[['family','家庭预设'],['today','玩家今天'],['all','生活累计']])+'<div id="activity-family">'+members+'</div><p id="life-summary"></p><button class="wide-secondary" id="clear-life">清除本次生活全部轨迹与统计</button>':''}${route}
     </section>
     <section class="panel-section field-view">
       <div class="section-label"><h2>观察视角</h2><span id="field-unit"></span></div>
@@ -58,7 +73,7 @@ function controls(layer:Metric,o:Options) {
       <div id="field-rooms">${rooms.map(r=>'<button data-zone="'+r.id+'"><span>'+r.name+'</span><i></i><b></b></button>').join('')}</div>
       <details><summary>模拟方法与数据范围</summary><p>${activity?
         '热点按同一房间内的模拟停留秒数加权，距离越远，权重越低。局部色标上限为 180 秒。房间时长按所选成员的停留记录累加，占比按所选成员在全屋的总时长计算。':
-        '各房间用示例值和局部高斯分布估计，互相独立。标签取区域采样均值，色标两端封顶。设备开关只用于环境推演，不计入家庭用电。等值线间距 '+({temperature:'1 °C',humidity:'5 个百分点',particles:'6 µg/m³'}[layer])+'。'}</p></details>
+        '各房间用示例值和局部高斯分布估计，互相独立。标签取区域采样均值，色标两端封顶。设备状态与全屋用电和智能模式共用，开窗会改变客厅、厨房及邻近空间的空气。等值线间距 '+({temperature:'1 °C',humidity:'5 个百分点',particles:'6 µg/m³'}[layer])+'。'}</p></details>
     </section>`
 }
 
@@ -73,6 +88,7 @@ export class LayerPanel {
   private state:State
   private refresh:()=>void
   private history: number[][] = []
+  private routeFrame = 0
 
   constructor(field:LayerScene,state:State,refresh:()=>void,select:(id:Layer)=>void,go:(id:string)=>void) {
     this.field = field
@@ -89,17 +105,33 @@ export class LayerPanel {
       if (d.zone) return this.focus(d.zone)
       if(d.source)o.source=d.source as Options['source']
       if(button.id==='clear-life'&&confirm('清除本次生活的所有日期、行为统计与轨迹？家庭预设和当前生活进度保留。'))this.clearActivity?.() // 确认只删除活动数据。
+      if (d.speed) this.field.setActivitySpeed(Number(d.speed))
       if (d.member) {
         o.member = d.member as Options['member']
+        this.field.stopActivityRoute()
       }
       if (d.sky) state.weather = d.sky as State['weather']
       if (d.switch) {
         const key = d.switch as Switch|'motion'|'labels'|'contours'
-        o[key] = !o[key]
+        if (key === 'motion' || key === 'labels' || key === 'contours') {
+          o[key] = !o[key]
+        } else {
+          state.env[key as EnvironmentDevice] = !state.env[key as EnvironmentDevice]
+          state.preset = null
+        }
       }
       switch (button.id) {
         case 'close-field': return select('none')
         case 'compare-field': o.comparing = !o.comparing; o.split = 50; break
+        case 'play-route':
+          if (o.member !== 'all') {
+            if (this.field.activityPlaying) this.field.stopActivityRoute()
+            else this.field.startActivityRoute(o.member)
+          }
+          break
+        case 'pause-route':
+          this.field.toggleActivityPause()
+          break
       }
       refresh()
     }
@@ -141,11 +173,62 @@ export class LayerPanel {
   reset() {
     Object.assign(this.o,layerDefaults())
     this.history = []
+    this.field.stopActivityRoute()
+    this.cancelRouteFrame()
+  }
+
+  private cancelRouteFrame() {
+    if (this.routeFrame) cancelAnimationFrame(this.routeFrame)
+    this.routeFrame = 0
+  }
+
+  private tickRoute = () => {
+    this.routeFrame = 0
+    if (this.active !== 'activity' || !this.field.activityPlaying) return this.paintRoute()
+    this.paintRoute()
+    this.routeFrame = requestAnimationFrame(this.tickRoute)
+  }
+
+  private paintRoute() {
+    if (this.active !== 'activity') return
+    const status = this.field.activityStatus
+    const playing = this.field.activityPlaying
+    const play = el('play-route') as HTMLButtonElement
+    const pause = el('pause-route') as HTMLButtonElement
+    play.disabled = this.o.member === 'all'
+    play.textContent = playing ? '停止路线回放' : '回放路线'
+    play.setAttribute('aria-pressed', String(playing))
+    pause.disabled = !playing
+    pause.textContent = status?.paused ? '继续回放' : '暂停回放'
+    pause.setAttribute('aria-pressed', String(Boolean(status?.paused)))
+    this.root.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
+      button.setAttribute('aria-pressed', String(Number(button.dataset.speed) === this.field.activitySpeedValue))
+    })
+    const bar = el('route-progress')
+    const track = bar.parentElement
+    if (!status) {
+      bar.style.width = '0%'
+      track?.setAttribute('aria-valuenow', '0')
+      el('route-status').textContent = this.o.member === 'all'
+        ? '选择一位成员后可回放其活动路线。' : '点击回放，查看停留顺序'
+      el('route-note').textContent = this.o.member === 'all'
+        ? '' : family[this.o.member] + '路线 · 圆环越大停留越久'
+      return
+    }
+    const percent = Math.min(100, Math.max(0, status.progress * 100))
+    bar.style.width = percent.toFixed(1) + '%'
+    track?.setAttribute('aria-valuenow', Math.round(percent).toString())
+    const room = rooms.find(candidate => candidate.id === status.room)?.name ?? '房间'
+    el('route-status').textContent = (status.paused ? '已暂停 · ' : '')
+      + (status.moving ? '前往 ' + room : '当前 ' + room + ' · 停留 ' + Math.round(status.seconds) + ' 秒')
+    el('route-note').textContent = family[status.member] + '路线 · 圆环越大停留越久 · ' + status.speed + '× 循环播放'
   }
 
   update(view:string) {
     const s = this.state, o = this.o, layer = s.layer
     const changed = this.active!==layer
+    if (changed) this.field.stopActivityRoute()
+    if (layer !== 'activity') this.cancelRouteFrame()
     this.active = layer
     const off = layer==='none'
     this.root.hidden = this.legend.hidden = off
@@ -169,7 +252,10 @@ export class LayerPanel {
       this.root.querySelectorAll<HTMLButtonElement>('[data-'+key+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[key]===value)))
     }
     this.root.querySelectorAll<HTMLButtonElement>('[data-switch]').forEach(b=>{
-      b.setAttribute('aria-pressed',String(o[b.dataset.switch as keyof Options]))
+      const key = b.dataset.switch as keyof Options|EnvironmentDevice
+      const value = key in this.state.env
+        ? this.state.env[key as EnvironmentDevice] : o[key as keyof Options]
+      b.setAttribute('aria-pressed',String(value))
       b.disabled = b.dataset.switch==='motion' && o.comparing
     })
     if(activity){
@@ -190,6 +276,13 @@ export class LayerPanel {
       }
     }
     el('field-unit').textContent = activity ? '' : unit
+    if (!activity) {
+      const air = ventilation(s)
+      el('field-windows').textContent = air.windows
+        ? '开窗：客厅' + (s.windowOpen ? '开' : '关') + ' · 厨房' + (s.kitchenWindowOpen ? '开' : '关')
+          + ' · 换气 ' + air.rate.toFixed(1) + ' 次/h'
+        : '两扇南窗均关闭。到舒适页开窗后，这里的读数和空气混合会同步变化。'
+    }
     el('percent').textContent = (100-o.opacity)+'%'
     const data = this.field.readings
     const values = rooms.map(r=>data.get(r.id)!.value)
@@ -220,5 +313,9 @@ export class LayerPanel {
       el('field-detail').innerHTML = '<b>'+room.name+'</b>　'+text+
         (this.history.length>1?'<svg viewBox="0 0 200 34" aria-label="最近各次调整的房间均值"><polyline points="'+series+'" fill="none" stroke="currentColor" stroke-width="2"/></svg>最近 '+this.history.length+' 次模拟读数':'')
     }
+    if (!activity) return this.cancelRouteFrame()
+    this.paintRoute()
+    if (!this.field.activityPlaying) return this.cancelRouteFrame()
+    if (!this.routeFrame) this.routeFrame = requestAnimationFrame(this.tickRoute)
   }
 }

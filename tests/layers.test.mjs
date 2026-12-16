@@ -1,11 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initialState, rooms, sunlight, weather } from '../src/simulation.ts'
-import { layerDefaults, scenario, roomField, roomStops, family } from '../src/layerData.ts'
+import { activityPlayback, activityRoute, layerDefaults, scenario, roomField, roomStops, family } from '../src/layerData.ts'
 
 function sample(id, layer, opts = {}, overrides = {}) {
-  const state = {...initialState(), ...overrides}
-  const settings = scenario(state, {...layerDefaults(),...opts},sunlight(state.time).factor * weather[state.weather].factor)
+  const { member = 'all', ...env } = opts
+  const base = initialState()
+  const state = { ...base, ...overrides, env: { ...base.env, ...env } }
+  const settings = scenario(state, { ...layerDefaults(), member },
+    sunlight(state.time).factor * weather[state.weather].factor)
   return roomField(rooms.find(r=>r.id===id),layer,settings).sample
 }
 
@@ -39,7 +42,7 @@ test('模拟基准不会跟随当前设备和天气变化', () => {
   const s=initialState(), options=layerDefaults()
   const old=scenario(s,options,1)
   s.weather='rain'
-  options.cooling=true
+  s.env.cooling = true
   assert.equal(old.cooling,false)
   assert.equal(old.sky,'sunny')
   assert.equal(old.rain,0)
@@ -65,4 +68,56 @@ test('房间累计时长按成员相加，局部热度不受时间和天气影�
   assert.equal(at({}), at({}, {time:6, weather:'rain', paused:true}))
   const combined = Object.keys(family).reduce((sum, member) => sum + at({member}), 0)
   assert.ok(Math.abs(combined - at({})) < 1e-9)
+})
+
+test('开窗会把室外空气混入客厅和厨房，并影响邻近空间', () => {
+  const at = (room, layer, overrides = {}) => sample(room, layer, {}, overrides)(room === 'living' ? -3 : room === 'kitchen' ? 4.8 : 2.6, 2.1)
+  const temperature = at('living', 'temperature')
+  assert.ok(at('living', 'temperature', { windowOpen: true }) > temperature)
+  assert.ok(at('living', 'humidity', { windowOpen: true }) < at('living', 'humidity'))
+  assert.ok(at('living', 'particles', { windowOpen: true }) < at('living', 'particles'))
+  assert.ok(at('kitchen', 'humidity', { kitchenWindowOpen: true }) < at('kitchen', 'humidity'))
+  assert.ok(at('dining', 'temperature', { kitchenWindowOpen: true }) > at('dining', 'temperature'))
+})
+
+test('各成员路线与房间停留记录一致，轨迹点均落在对应房间内', () => {
+  for (const member of Object.keys(family)) {
+    const stops = activityRoute(member)
+    assert.ok(stops.length >= 3)
+    for (const { x, z, room } of stops) {
+      const target = rooms.find(({ id }) => id === room)
+      assert.ok(target, `${member} 轨迹点 (${x},${z}) 未匹配房间`)
+      const [x0, z0, x1, z1] = target.bounds
+      assert.ok(x >= x0 && x <= x1 && z >= z0 && z <= z1, `${member} 轨迹点 (${x},${z}) 在 ${room} 外`)
+    }
+    const recorded = rooms.reduce((n, room) => n + roomStops(room.id, member).length, 0)
+    assert.equal(stops.length, recorded)
+  }
+})
+
+test('活动路线按成员保留停留时长，回放从首站出发并循环', () => {
+  for (const [member, expected] of Object.entries({ senior: 254, adult: 374, child: 244 })) {
+    const route = activityRoute(member)
+    assert.ok(route.length > 1)
+    assert.equal(route.reduce((sum, stop) => sum + stop.seconds, 0), expected)
+    assert.ok(route.every(stop => stop.room))
+    const playback = activityPlayback(route)
+    assert.equal(playback.totalDwell, expected)
+    assert.ok(playback.legs.some(leg => leg.kind === 'move'))
+    assert.ok(playback.loop > playback.total)
+    const start = playback.sample(0)
+    assert.equal(start.index, 0)
+    assert.equal(start.x, route[0].x)
+    assert.equal(start.z, route[0].z)
+    assert.equal(start.room, route[0].room)
+    assert.equal(start.moving, false)
+    const looped = playback.sample(playback.loop)
+    assert.ok(Math.abs(looped.x - route[0].x) < 1e-9)
+    assert.ok(Math.abs(looped.z - route[0].z) < 1e-9)
+    for (const at of [0, playback.total * .4, playback.loop * .99, playback.loop + 1.25]) {
+      const sample = playback.sample(at)
+      assert.ok(Number.isFinite(sample.x) && Number.isFinite(sample.z))
+      assert.ok(sample.progress >= 0 && sample.progress < 1)
+    }
+  }
 })

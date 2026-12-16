@@ -1,6 +1,6 @@
 {
   "name": "dwellwell",
-  "version": "1.2.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,6 +11,7 @@
     "test:life": "node --test tests/adult.test.mjs tests/life.test.mjs tests/life.browser.mjs",
     "capture:life": "node tests/life-capture.mjs",
     "test:walk": "node --test tests/walk.browser.mjs",
+    "test:ui": "node --test tests/enhancements.browser.mjs",
     "dev": "vite --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
