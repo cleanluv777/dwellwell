@@ -11,7 +11,7 @@ import bmesh
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "public" / "models"
 SOURCE = ROOT / "assets"
-ROOMS = json.loads((ROOT / "src" / "house.json").read_text())["rooms"]
+ROOMS = json.loads((ROOT / "src" / "house.json").read_text(encoding="utf-8"))["rooms"]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.scene.unit_settings.system = "METRIC"
 random.seed(37)
@@ -259,7 +259,14 @@ def saddle(name, x0, x1, z0, z1, ridge, eaves, peak, parent):
                    [(0,1,2),(3,5,4),(0,3,4,1),(1,4,5,2),(2,5,3,0)],"limestone",parent)
 
 # The pool sits in a cut-out in the lawn. The driveway is separate from the pedestrian route.
-box("Site platform",(0,-.37,1.87),(23.55,.54,16.71),"slab",garden,bevel=.15)
+# 地基分块避开水下体积，池面 0.047，池底 -1.353。
+for a,b,c,d in [(-11.775,-6.485,11.775,6.18),(-11.775,9.20,11.775,10.225),
+                (-11.775,6.18,-8.45,9.20),(-2.41,6.18,11.775,9.20)]:
+    box("Site platform",((a+c)/2,-.37,(b+d)/2),(c-a,.54,d-b),"slab",garden,bevel=.035)
+for x in (-8.50,-2.36):
+    box("Side liner",(x,-.65,7.70),(.12,1.45,3.08),"pool_tile",garden)
+for z in (6.16,9.24):
+    box("End liner",(-5.43,-.65,z),(6.25,1.45,.14),"pool_tile",garden)
 for x,z,w,d in [(0,-.14,23.32,12.52),(0,9.72,23.32,1.00),(-10.068,7.68,3.184,3.12),(4.642,7.68,14.036,3.12)]:
     box("Lawn",(x,-.080,z),(w,.16,d),"grass",garden)
 box("Foundation",(0,.035,.04),(13.32,.23,8.28),"slab",structure,bevel=.045)
@@ -269,7 +276,7 @@ for x,z,w,d in [(-8.73,7.72,.50,4.45),(-2.03,7.72,.55,4.45),(-5.43,5.82,6.50,.73
     box("Pool deck",(x,.032,z),(w,.071,d),"oak",garden)
     for i in range(max(2,round(w/.22))):
         box("Deck board joint",(x-w/2+i*.22,.073,z),(.012,.006,d),"wood",garden)
-box("Pool basin",(-5.43,-.039,7.70),(6.16,.10,2.93),"pool_tile",garden)
+box("Pool basin",(-5.43,-1.403,7.70),(6.16,.10,3.04),"pool_tile",garden)
 for x in [-8.54,-2.32]:
     box("Pool coping",(x,.092,7.70),(.18,.16,3.25),"porcelain",garden)
 for z in [6.13,9.27]:
@@ -277,8 +284,11 @@ for z in [6.13,9.27]:
 pool = group("PoolWater",garden)
 box("Pool water surface",(-5.43,.041,7.70),(6.01,.012,2.94),"water",pool)
 blockers.append([-8.50,6.15,-2.37,9.22])
-for i in range(3):
-    box("Pool stair",(-8.11+i*.19,-.030+i*.025,6.76),(.32,.053,.87),"pool_tile",garden)
+for i in range(6):  # 靠近北侧平台的六级防滑踏步，向南下沉。
+    box("Pool stair",(-7.71,-.064-i*.222,6.34+i*.24),(1.06,.16,.245),"pool_tile",garden)
+for x in (-8.22,-7.20):
+    cylinder("Pool grip",(x,.28,6.29),.028,1.12,"metal",garden)
+    box("Hand rail",(x,.82,6.23),(.055,.055,.60),"metal",garden,bevel=.02)
 for x in [-7.42,-6.20]:
     box("Lounger oak frame",(x,.227,9.67),(.65,.28,1.06),"wood",garden,bevel=.026)
     box("Lounger cushion",(x,.378,9.66),(.60,.068,.98),"linen",garden,bevel=.028)
@@ -373,12 +383,13 @@ wall(1.77,3.14,4.10,low=2.37,parent=south)
 for x in [1.77,3.14]:
     box("Entry jamb",(x,1.29,4.1),(.055,2.20,.20),"trim",south)
 box("Entry threshold",(2.455,.163,4.10),(1.34,.035,.23),"stone",south)
-box("Open glazed entry door",(3.105,1.25,4.55),(.051,2.15,.93),"glass",south)
+entry=group("EntryPivot",south,(3.105,0,4.10))
+box("Open glazed entry door",(0,1.25,.64),(.051,2.15,1.28),"glass",entry)
 for y in [.205,2.317]:
-    box("Entry door horizontal frame",(3.105,y,4.55),(.080,.069,.98),"trim",south)
-for z in [4.101,4.999]:
-    box("Entry door vertical frame",(3.105,1.257,z),(.080,2.16,.060),"trim",south)
-box("Entry door handle",(3.060,1.14,4.89),(.087,.12,.034),"metal",south,bevel=.008)
+    box("Entry door horizontal frame",(0,y,.64),(.080,.069,1.30),"trim",entry)
+for z in [.001,1.27]:
+    box("Entry door vertical frame",(0,1.257,z),(.080,2.16,.060),"trim",entry)
+box("Entry door handle",(-.045,1.14,1.16),(.087,.12,.034),"metal",entry,bevel=.008)
 saddle("Villa pitched roof",-6.97,6.97,-4.55,4.60,.04,3.07,5.69,roof)
 for x in [-6.73,6.87]:
     def gable_inlay(name, width, low, peak, tint, offset):
@@ -422,12 +433,12 @@ for x in [-1.33,1.13]:
 for x in [-.91,-.10,.71]:
     box("Sofa seat",(x,.62,1.47),(.78,.18,.63),"pale",bevel=.073)
     box("Sofa cushion",(x,.86,1.09),(.72,.38,.20),"sage",bevel=.080)
-for x,tint,angle in [(-.92,"clay",.18),(.71,"linen",-.27)]:
-    box("Throw cushion",(x,.91,1.43),(.37,.34,.19),tint,angle=angle,bevel=.062)
+for x,tint,angle in [(-1.065,"clay",.18),(.868,"linen",-.27)]:
+    box("Throw cushion",(x,.91,1.245),(.37,.34,.19),tint,angle=angle,bevel=.062)
 box("Coffee table",(-.06,.568,2.55),(1.51,.085,.61),"oak",bevel=.072,blocking=True)
 for x in [-.57,.47]:
     box("Coffee table leg",(x,.351,2.55),(.11,.38,.47),"trim")
-box("Coffee table book",(-.22,.628,2.55),(.24,.030,.17),"blue",angle=.16)
+box("TableBook",(-.22,.628,2.55),(.24,.030,.17),"blue",angle=.16,pick=True)
 cylinder("Decorative bowl",(.29,.634,2.51),.113,.056,"clay",interior,18)
 box("Wall-mounted media console",(.06,.49,3.85),(2.48,.30,.368),"oak",bevel=.036,blocking=True)
 box("Media wall panel",(.06,1.41,4.003),(1.98,1.32,.045),"wood",bevel=.01)
@@ -451,11 +462,12 @@ for x in [2.25,3.09]:
     for z in [1.56,2.76]:
         box("Table leg",(x,.51,z),(.09,.72,.09),"wood")
 for x,z,yaw in [(1.73,1.65,0),(1.73,2.65,0),(3.62,1.65,math.pi),(3.62,2.65,math.pi)]:
-    box("Dining chair seat",(x,.62,z),(.49,.11,.51),"sage",angle=yaw,bevel=.05)
-    box("Dining chair back",(x-.19*math.cos(yaw),.88,z),(.078,.47,.51),"oak",bevel=.046)
+    chair = group("MealChair" if x>3 and z>2 else "DiningSeat",interior)
+    box("Dining chair seat",(x,.62,z),(.49,.11,.51),"sage",chair,angle=yaw,bevel=.05)
+    box("Dining chair back",(x-.19*math.cos(yaw),.88,z),(.078,.47,.51),"oak",chair,bevel=.046)
     for sx in [-.18,.18]:
         for sz in [-.17,.17]:
-            box("Dining chair leg",(x+sx,.385,z+sz),(.042,.43,.042),"wood")
+            box("Dining chair leg",(x+sx,.385,z+sz),(.042,.43,.042),"wood",chair)
 cylinder("Dining centerpiece",(2.67,1.00,2.16),.15,.08,"clay")
 box("Hall runner",(-1.04,.172,.08),(4.15,.022,.48),"blue",bevel=.021)
 for x in [-2.74,-1.60,-.48,.65]:
@@ -480,9 +492,14 @@ for x in [5.93,6.14]:
     for z in [2.79,3.00]:
         cylinder("Induction zone",(x,1.079,z),.077,.005,"slate")
 box("Integrated refrigerator",(6.04,1.171,1.065),(.78,1.99,.73),"metal",bevel=.042,blocking=True)
-box("Refrigerator door",(5.624,1.171,1.065),(.07,1.91,.692),"pale",bevel=.028)
-box("Refrigerator handle",(5.57,1.40,1.24),(.067,.46,.038),"trim",bevel=.012)
-box("Freezer seam",(5.579,.73,1.065),(.011,.012,.645),"slate")
+cold=group("FridgePivot",interior,(5.624,0,.719))
+box("Refrigerator door",(0,1.171,.346),(.07,1.91,.692),"pale",cold,bevel=.028)
+box("Refrigerator handle",(-.054,1.40,.521),(.067,.46,.038),"trim",cold,bevel=.012)
+box("Freezer seam",(-.045,.73,.346),(.011,.012,.645),"slate",cold)
+box("Fridge interior",(5.646,1.30,1.065),(.022,1.40,.64),"white")
+for y in (.80,1.22,1.6):
+    box("Cold shelf",(5.633,y,1.065),(.03,.04,.61),"sage")
+box("Hood",(6.24,2.18,2.90),(.43,.16,.82),"metal",bevel=.025)
 box("Window-side kitchen cabinet",(4.74,.58,3.65),(1.24,.82,.55),"sage",bevel=.031,blocking=True)
 box("Window-side worktop",(4.74,1.031,3.65),(1.32,.072,.62),"white",bevel=.033)
 box("Cutting board",(4.46,1.084,3.59),(.23,.026,.37),"oak",angle=.11,bevel=.022)
@@ -510,8 +527,10 @@ def bedroom(x,z,width,quilt,has_desk):
         box("Laptop display",(1.16,1.05,-1.88),(.024,.19,.22),"slate",bevel=.01)
     else:
         box("Wardrobe",(-5.95,1.20,-2.18),(.65,2.05,1.41),"pale",bevel=.036,blocking=True)
-        for z in [-2.48,-1.87]:
-            box("Wardrobe handle",(-5.60,1.16,z),(.045,.32,.033),"trim")
+        for side in (-1,1):
+            wing=group("WardrobeL" if side<0 else "WardrobeR",interior,(-5.95+.32*side,0,-1.45))
+            box("Wardrobe front",(-side*.158,1.20,0),(.31,2.02,.04),"oak",wing,bevel=.015)
+            box("Wardrobe handle",(-side*.26,1.16,.035),(.033,.32,.045),"trim",wing)
 
 bedroom(-4.51,-2.65,1.83,"sage",False)
 bedroom(-.72,-2.67,1.26,"blue",True)
@@ -589,6 +608,16 @@ for row in range(2):
             at = left+i*1.08/6
             fitting("Photovoltaic cell seam",at,at+.010,low+.035,high-.035,.331,.004,"panel_line")
 
+# 生活控制面板的正面朝向可通行区域。
+for label,x,z in [("LivingPanel",-1.65,.795),("PrimaryPanel",-2.66,-.786),("StudyPanel",.46,-.786),
+                  ("GaragePanel",10.34,3.89),("BathPanel",3.47,-.795)]:
+    box(label,(x,1.31,z),(.19,.26,.04),"trim",bevel=.014)
+    box("Panel indicator",(x,1.32,z+(.024 if z>0 else -.024)),(.13,.105,.014),"pale")
+box("AC",(-.85,2.49,.83),(1.10,.26,.22),"white",bevel=.035)
+box("BasinTap",(3.97,1.17,-2.64),(.044,.32,.04),"metal")
+box("BasinSpout",(3.86,1.32,-2.64),(.25,.04,.04),"metal")
+box("RainShower",(2.33,2.29,-3.57),(.33,.04,.4),"metal")
+box("ShowerFeed",(2.33,1.69,-3.85),(.04,1.24,.04),"metal")
 flush_boxes()
 (MODELS / "collisions.json").write_text(json.dumps(blockers, separators=(",",":"))+"\n")
 bpy.context.preferences.filepaths.save_version = 0
