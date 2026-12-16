@@ -10,7 +10,7 @@ export type History=ReturnType<typeof history>
 export const outfitNames={Daily:'日常装',Night:'睡衣',Swimwear:'泳装'}
 export function fresh(){
   return {version:2, ...spawn, day:1,minute:480,rate:1,outfit:'Daily' as Outfit,beforePool:'Daily' as Outfit,
-    needs:[85,75,90,75,80],can:0,holding:false,tank:120,soil:20,water:0,irrigated:0,poured:0,kwh:0,grid:0,solar:0,
+    needs:[85,75,90,75,80],book:false,can:0,holding:false,tank:120,soil:20,water:0,irrigated:0,poured:0,kwh:0,grid:0,solar:0,
     food:'empty' as 'empty'|'raw'|'clean'|'meal',portion:0,entry:true,swimming:false,setpoint:22,
     today:history(),all:history(),rest:null as {id:string,action:string,elapsed:number,wake:number}|null,
     pending:[] as Incident[], exposure:0}
@@ -59,7 +59,7 @@ export function pour(p:Player,litres:number){
 }
 const effort:Record<string,number>={Walk:4,Run:15,Swim:12,SwimIdle:5,Sleep:-13,LeanBack:-8,SitIdle:-6,UseComputer:3}
 export function advance(p:Player,s:State,minutes:number,action:string,position:Point=p){
-  if(s.paused)return
+  if(s.paused||p.minute>=1440||p.minute<0)return
   const devices=s.appliances??=newDevices()
   const climate=s.climate??={}
   const room=space(position)

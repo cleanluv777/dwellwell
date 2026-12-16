@@ -1,11 +1,11 @@
-import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PointLight, RingGeometry, SphereGeometry } from 'three'
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PointLight, RingGeometry, SphereGeometry } from 'three'
 import { type Actor, node, vec } from './character'
 import { smooth, type Job } from './behavior'
 import { clamp, ground, mix } from './navigation'
 import type { Player } from './model'
 
 const pi=Math.PI
-const chairs=['SitIdle','LeanBack','WatchTV','ReadBook','UseComputer','Eat']
+
 export class Stage {
   actor:Actor
   world=new Group() // 模式内特效单独挂载，退出时整体隐藏。
@@ -17,6 +17,7 @@ export class Stage {
   private drops:Mesh[]=[]
   private stream:Mesh
   private screen:Mesh
+  private frost=new Mesh(new BoxGeometry(.98,1.23,.018),new MeshStandardMaterial({color:0xc7e8e6,roughness:1,transparent:true,opacity:.5,depthWrite:false})) // 淋浴正面局部磨砂层，宽高与底盘一致。
   private light=new PointLight(0xffdfae,0,6) // 暖色入口灯，按时刻调节亮度，半径六米。
   private tmp=vec()
   constructor(actor:Actor,house:Object3D,stool:Object3D){
@@ -31,7 +32,8 @@ export class Stage {
     this.ripple.rotation.x=-pi/2
     this.screen=new Mesh(new CylinderGeometry(.09,.09,.006,4),new MeshStandardMaterial({emissive:0x7dddc8})) // 笔记本屏幕的发光图标。
     this.screen.position.set(1.14,1.06,-1.88);this.screen.rotation.z=pi/2 // 将图标贴在显示器内侧。
-    this.world.add(this.screen,this.stream,this.ripple) // 复用同一组设备效果。
+    this.frost.position.set(2.32,1.04,-3.01) // 位于淋浴底盘南缘。
+    this.world.add(this.screen,this.stream,this.ripple,this.frost) // 复用同一组设备效果。
     const ball=new SphereGeometry(1,6,4) // 以单位半径和低分段构造水滴、蒸汽共用几何。
     for(let i=0;i<42;i++){
       const drop=new Mesh(ball,water) // 所有粒子共用几何和透明材质。
@@ -78,7 +80,7 @@ export class Stage {
         }else if(perform)clip=j.name
       }else if(j.swimming&&t>0){clip=p.swimming?'ExitPool':'EnterPool';rate=.84}
       else if(perform){
-        clip=k==='WashFood'?'WashHands':k==='can'?'PickUp':k==='drop'?'PutDown':a.actions[k]?k:'PressButton'
+        clip=k==='WashFood'?'WashHands':k==='can'||k==='takeBook'?'PickUp':k==='drop'||k==='returnBook'?'PutDown':a.actions[k]?k:'PressButton'
         once=clip==='PressButton'||clip==='PickUp'||clip==='PutDown'
         if(clip==='PressButton'&&q?.id==='closet')rate=.52
       }
@@ -98,6 +100,15 @@ export class Stage {
       a.mixer.update(0) // 应用精确的当前姿势。
     }
     a.cachePose()
+    if(q?.id==='lounge'&&k==='LeanBack'){
+      n.Spine.rotateX(-.80*seat);n.Head.rotateX(.29*seat) // 贴合躺椅倾斜的靠背并略收下颌。
+      n.LeftLowerLeg.rotateX(-.43*seat);n.RightLowerLeg.rotateX(-.43*seat) // 伸腿，双脚落在椅边。
+    }
+    if(clip==='Walk'||clip==='Run'){
+      const stride=a.actions[clip]
+      const phase=stride.time/stride.getClip().duration // 以片段总长归一化当前步态。
+      y-=.04*Math.sin(phase*2*pi)**2*stride.getEffectiveWeight() // 跨步时降低骨盆，使支撑腿能伸到地面。
+    }
     r.position.set(pos.x,y,pos.z) // 根节点只负责世界位移，躺卧与游姿由骨骼完成。
     r.rotation.y=j?.bed?mix(p.yaw,0,lie):p.yaw
     this.focus.set(pos.x,mix(y+1.01,1.01,lie),pos.z) // 观察点随坐卧下降。
@@ -109,9 +120,10 @@ export class Stage {
     h.FridgePivot.rotation.y=k==='PickUp'?-1.39*open:0
     h.WardrobeL.rotation.y=q?.id==='closet'?-1.38*open:0
     h.WardrobeR.rotation.y=-h.WardrobeL.rotation.y
-    h.Stool.position.x=.57-(q?.id==='desk'?.12*seat:0)
+    h.Stool.position.x=.69-(q?.id==='desk'?.24*seat:0)
     h.MealChair.position.x=q?.id==='meal'?.05*seat:0
-    h.TableBook.visible=!(k==='ReadBook'&&perform)
+    h.TableBook.visible=!p.book&&!(k==='ReadBook'&&perform)
+    this.frost.visible=k==='Shower'&&perform
     this.light.intensity=8*(1-smooth((hour-5)/2)*smooth((19-hour)/2))
     this.screen.visible=k==='UseComputer'&&perform
     const held=perform&&j!.fired
@@ -134,7 +146,18 @@ export class Stage {
     const both=(x:number,h:number,z:number,w=weight)=>{
       for(const side of [-1,1])a.reach(side<0?'Right':'Left',side*x,h+.065,z-.075,w)
     }
-    if(k==='ReadBook'&&perform){
+    if(perform&&(k==='takeBook'||k==='returnBook'||k==='can'||k==='drop')){
+      const book=k==='takeBook'||k==='returnBook'
+      const lift=smooth((k==='takeBook'||k==='can'?e:1.6-e)-.52)
+      if(book){
+        prop('Book',0,mix(.48,1.02,lift),mix(.57,.36,lift))
+        both(.14,mix(.48,1.02,lift),mix(.57,.36,lift),contact)
+        h.TableBook.visible=false
+      }else{
+        prop('Can',-.30,mix(.27,.77,lift),mix(.32,.12,lift))
+        a.reach('Right',-.30,mix(.33,.84,lift),mix(.24,.05,lift),contact)
+      }
+    }else if(k==='ReadBook'&&perform){
       prop('Book',0,1.177,.40,-.52);prop('Page',0,1.177,.40,-.52).rotation.z=pi*smooth((e%4-3)/.9)
       both(.15,1.17,.39)
     }else if(k==='WatchTV'&&perform){
@@ -167,6 +190,8 @@ export class Stage {
       if(p.holding){
         prop('Can',-.34,.77,.12)
         a.reach('Right',-.34,.84,.05,1)
+      }else if(p.book){
+        prop('Book',0,1.02,.36);both(.14,1.02,.36,1)
       }else if(p.food!=='empty'){
         both(.13,1.05,.4,1)
         if(p.food==='meal')prop('Plate',0,1.05,.4)
@@ -177,15 +202,23 @@ export class Stage {
     if(!pool&&(!j?.bed||t<.4)&&seat>.6&&q?.id!=='lounge'){
       for(const s of [-1,1])a.reach(s<0?'Right':'Left',s*.11,floor-y+.096,.416,smooth((seat-.6)/.4),true)
     }
-    if(pool>0&&pool<.72)for(const s of [-1,1])a.reach(s<0?'Right':'Left',s*.48,.82-y,.14,1,false)
+    if(pool>0&&pool<.72)for(const s of [-1,1])a.reach(s<0?'Right':'Left',s*.48,.82-y,.14,smooth(pool/.14)*smooth((.72-pool)/.27),false)
     // 步态锁脚以实测速度确定支撑期，摆动腿抬高。仅在支撑区间使用 IK。
     if((clip==='Walk'||clip==='Run')&&!p.swimming){
       const action=a.actions[clip],cycle=action.time/action.getClip().duration // 当前步态周期的归一化相位。
       for(const s of [-1,1]){
-        const phase=(cycle+(s>0?0:.5))%1
-        const z=.33*Math.cos((phase-.25)*2*pi) // 一次支撑的落脚点从前向后移动。
-        a.reach(s<0?'Right':'Left',s*.1,.096,z,smooth((phase-.16)/.14)*smooth((.84-phase)/.14)*.8,true)
+        const phase=(cycle+(s>0?.25:.75))%1
+        // 支撑阶段踝点相对身体以行进速度退后，世界中保持静止。跑步腾空期更长。
+        const support=run?.34:.5
+        const z=(support/2-phase)*(run?3.2*2/3:1.4)
+        const w=smooth(phase/.06)*smooth((support-phase)/.06)*action.getEffectiveWeight() // 两端按混合器当前权重淡入淡出。
+        if(w>0)a.reach(s<0?'Right':'Left',s*.1,.096+floor-y,z,w,true)
       }
+    }
+    if(!p.holding&&!n.Can.visible){
+      const spot=this.tmp.set(-7.02,.274,4.46) // 未取用时，壶放在储罐右侧地面。
+      r.worldToLocal(spot) // 道具由人物组统一管理，把静态放置位置变换到组内。
+      prop('Can',spot.x,spot.y,spot.z).rotation.y=-r.rotation.y
     }
     this.effects(held?k:'',time,pool,pos.x,pos.z)
   }

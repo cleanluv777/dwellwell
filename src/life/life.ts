@@ -7,7 +7,7 @@ import { Hud } from './hud'
 import { Behavior } from './behavior'
 import { candidates, choices, labels, poolExit, type Site } from './interaction'
 import { advance, fresh, history, newDevices } from './model'
-import { blocked, clamp, distance, entryLeaf, extras, input, intersects, Motion, radius, spawn, type Rect } from './navigation'
+import { blocked, clamp, distance, entryLeaf, extras, input, intersects, Motion, openDoors, panelStand, radius, spawn, type Rect } from './navigation'
 import { openSave, restore, transfer } from './storage'
 
 type Host={
@@ -44,7 +44,7 @@ export class Life {
   constructor(h:Host,state:State){
     this.h=h;this.state=state
     this.boxes=h.boxes.concat(extras) // 保留原始碰撞顺序并补足家具和花坛。
-    this.walls=h.boxes.slice(1,28).filter((_,i)=>i!==5).concat(extras.slice(12,14)) // 选取墙体，排除车辆与泳池。
+    this.walls=h.boxes.slice(1,28).filter((_,i)=>i!==5).concat(openDoors,[panelStand]) // 选取墙体，排除车辆与泳池。
     window.addEventListener('pagehide',()=>this.save()) // 离开页面前提交当前稳定快照。
   }
   async enter(){
@@ -145,10 +145,16 @@ export class Life {
     this.list=candidates(this.p,this.state,this.camera.yaw,this.wall)
     const previous=this.list.find(q=>q.id===this.selected) // 保留 Tab 指定的有效目标。
     if(!previous)this.selected=''
-    this.target=previous??this.list[0]
+    const held=this.target&&this.list.includes(this.target)&&this.list[0]&&distance(this.p,this.target)<=distance(this.p,this.list[0])+.10 // 在十厘米迟滞区内保留当前目标。
+    this.target=previous??(held?this.target:this.list[0])
   }
   private execute(k:string){
     if(!this.target||!choices(this.target,this.p,this.state).includes(k))return // 防止菜单打开后条件变化。
+    if(k==='wake'){
+      this.hud.show('次日起床时间',['at6','at7','at8','at9','cancel'],{at6:'06:00',at7:'07:00',at8:'08:00',at9:'09:00',cancel:'取消'})
+      this.h.release()
+      return
+    }
     this.behavior.start(this.p,this.target,k,this.hit)
     if(this.behavior.job){this.motion.stop();this.h.keys.clear()} // 交出移动权。
   }
@@ -167,6 +173,10 @@ export class Life {
     if(id==='retry'){this.exit();void this.enter();return}
     if(!this.ready)return
     switch(id){
+      case 'at6':case 'at7':case 'at8':case 'at9':
+        this.close();this.execute('Dawn')
+        if(this.behavior.job)this.behavior.job.wake=(p.day+1)*1440+Number(id[2])*60 // 从选项中取小时，转换成绝对分钟。
+        break
       case 'pause':case 'resume':return this.pause(!s.paused)
       case 'save':this.save(true);break
       case 'cancel':if(s.paused)return this.pause();this.close();break
@@ -174,7 +184,7 @@ export class Life {
       case 'confirm':
         this.behavior.stop(p,s,true)
         this.p=fresh()
-        Object.assign(s,initialState(),{time:8,appliances:newDevices(),lights:{},climate:{}}) // 清除生活关联状态并保留同一共享对象。
+        Object.assign(s,initialState(),{time:8,bedside:undefined,appliances:newDevices(),lights:{},climate:{}}) // 清除生活关联状态并保留同一共享对象。
         this.stage!.entry=1
         this.save(true);this.refresh();this.pause(false);this.camera.reset(this.p.yaw);break
       case 'reset':
@@ -213,6 +223,17 @@ export class Life {
       return
     }
     if(!this.ready)return
+    const seated=this.behavior.job
+    if(seated?.phase==='perform'&&seated.site.actions.includes('WatchTV')&&['Digit1','Digit2','Digit3'].includes(key)){
+      const next=({Digit1:'LeanBack',Digit2:'WatchTV',Digit3:'ReadBook'} as Record<string,string>)[key]
+      if(seated.action!==next){
+        this.behavior.stop(this.p,this.state,true)
+        seated.action=next;seated.elapsed=0;seated.fired=false
+        this.behavior.job=seated
+        this.camera.frame(next==='WatchTV'?2.36:.67)
+      }
+      return
+    }
     if(key==='KeyH')ui.root.classList.toggle('quiet') // 切换净屏。
     if(key==='KeyF')this.click('alarm')
     if(key==='KeyE')this.interact()
@@ -226,6 +247,9 @@ export class Life {
     const p=this.p,h=this.h,s=this.state,b=this.behavior
     const dir=input(h.keys,this.camera.yaw)
     const startX=p.x,startZ=p.z
+    if(p.swimming&&p.needs[0]<12&&!b.job){
+      this.hud.toast('体力较低，按 E 沿台阶安全上岸',1)
+    }
     if(this.hud.menu.length)this.motion.stop()
     else if((dir.x||dir.z)&&b.job)b.stop(p,s)
     const running=p.needs[0]>8&&(h.keys.has('ShiftLeft')||h.keys.has('ShiftRight')) // 任一 Shift 按住且体力足够。
@@ -233,6 +257,7 @@ export class Life {
       this.motion.move(p,dir,p.swimming?.9:running?3.2:1.4,dt,p.swimming?
         (x,z)=>x< -7.72||x> -3.21||z<6.99||z>8.45||x< -6.69&&z<7.72:this.hit)
     }
+    const wasSwimming=p.swimming
     const old=b.job?.phase
     b.tick(p,s,dt,this.hit)
     const j=b.job,q=j?.site
@@ -241,7 +266,7 @@ export class Life {
         flowers:1.11,west:-.72,pool:2.26,exit:2.26,lounge:1.15,tank:.91}
       if(j.seated||q.id in yaw)this.camera.frame(yaw[q.id]??(j.name==='WatchTV'?2.4:.64),j.bed?.76:j.swimming?.42:.32)
     }
-    const speed=distance(p,{x:startX,z:startZ})/dt
+    const speed=wasSwimming===p.swimming?distance(p,{x:startX,z:startZ})/dt:0
     const moving=speed>.08
     const action=j?.phase==='perform'&&j.fired?j.name:p.swimming?(moving?'Swim':'SwimIdle'):moving?(speed>1.82?'Run':'Walk'):'Idle'
     const wet=s.irrigating
@@ -258,7 +283,7 @@ export class Life {
       if(!j&&!this.hud.menu.length)this.nearby()
       const obj=this.target
       h.outline(!j&&obj?h.house.getObjectByName(obj.node):undefined) // 复用设备轮廓边线。
-      const prompt=j?'E　'+(j.phase==='perform'?'结束':'取消')+labels[j.action]:obj?'E　'+obj.name+' · '+labels[choices(obj,p,s)[0]]+(this.list.length>1?'　Tab 切换':''):p.swimming?'游向西北侧台阶上岸':p.needs[1]<25?'饥饿 · 去厨房准备食物':p.needs[2]<30?'清洁度偏低 · 去洗漱':''
+      const prompt=j?'E　'+(j.phase==='perform'?'结束':'取消')+labels[j.action]+(j.phase==='perform'&&j.site.actions.includes('WatchTV')?' · 1 休息  2 电视  3 阅读':''):obj?'E　'+obj.name+' · '+labels[choices(obj,p,s)[0]]+(this.list.length>1?'　Tab 切换':''):p.swimming?'游向西北侧台阶上岸':p.needs[1]<25?'饥饿 · 去厨房准备食物':p.needs[2]<30?'清洁度偏低 · 去洗漱':''
       this.hud.draw(p,s,action,prompt,h.nav())
     }
   }

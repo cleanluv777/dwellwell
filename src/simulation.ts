@@ -102,6 +102,7 @@ export function settings(s:State,room:SmartRoom){
   return override?{...base,...override}:base
 }
 export interface State {
+  bedside?:{primary:boolean,study:boolean}
   lights?: Partial<Record<SmartRoom,LightSettings>>
   appliances?: Appliances
   climate?: Record<string,number[]>
@@ -176,6 +177,7 @@ export function activeAlert(s: State) {
 export function applyPreset(s: State, id: Preset) {
   const { living, primary, study } = presets[id]
   s.lights = {}
+  s.bedside=undefined
   s.preset = id
   s.roomModes = { living, primary, study }
   s.armed = id === 'away'
@@ -206,7 +208,7 @@ export function alarmAction(s: State, action: 'trigger' | 'confirm' | 'clear') {
 
 // Illustrative electrical loads, in kW. The slider controls only the background load.
 export function energy(s: State) {
-  let lights = 0
+  let lights = .008*(Number(!!s.bedside?.primary)+Number(!!s.bedside?.study)) // 每盏独立床头灯 8 W，布尔开关转换为 0 或 1。
   let screens = 0
   for (const [room, mode] of Object.entries(s.roomModes)) {
     const setting = settings(s,room as SmartRoom)

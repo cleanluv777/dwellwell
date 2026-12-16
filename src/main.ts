@@ -1,4 +1,5 @@
 import './style.css'
+import { settings as roomSettings } from './simulation'
 import { LayerPanel } from './layerPanel'
 import { HouseScene, views } from './scene'
 import { alerts, devices, formatTime, home, incidents, initialState, irrigationRate, layers, modes, power, rooms, runoff,
@@ -327,7 +328,7 @@ function sync() {
     syncWater()
   }
   if (state.mode === 'smart') {
-    const settings = home[state.roomModes[state.smartRoom]]
+    const settings = roomSettings(state,state.smartRoom)
     readout('smart-device-title', smartRooms[state.smartRoom].label + '设备')
     readout('screen-value', settings.screen ? '播放中' : '已关闭')
     element('room-modes').innerHTML = Object.entries(smartRooms).map(([id, room]) =>
@@ -371,7 +372,7 @@ function changeMode(mode: Mode, reset = false) {
   if (reset) {
     const defaults = initialState()
     state.paused = false
-    if (mode === 'overview') { Object.assign(state, defaults); analysis.reset() }
+    if (mode === 'overview') { Object.assign(state, defaults,{appliances:undefined,bedside:undefined,lights:undefined,climate:undefined}); analysis.reset() }
     if (mode === 'comfort' && state.roomModes.living === 'natural') setRoomMode(state, 'living', 'home')
     if (mode === 'safety') {
       state.alert = 'ready'

@@ -4,7 +4,7 @@ import { angle, clamp, distance, mix, route, type Blocked, type Point } from './
 import { advance, incident, type Player } from './model.ts'
 
 export const smooth=(x:number)=>{const t=clamp(x,0,1);return t*t*(3-2*t)}
-const duration:Record<string,number>={PickUp:2.3,Cook:9,Eat:12,WashFood:4,WashHands:4,Shower:10,FillCan:7,WaterPlants:8,can:1.6,drop:1.6,Daily:2,Night:2,Swimwear:2}
+const duration:Record<string,number>={PickUp:2.3,Cook:9,Eat:12,WashFood:4,WashHands:4,Shower:10,FillCan:7,WaterPlants:8,takeBook:1.6,returnBook:1.6,can:1.6,drop:1.6,Daily:2,Night:2,Swimwear:2}
 const persistent=['SitIdle','WatchTV','LeanBack','ReadBook','UseComputer','Sleep','Dawn']
 export class Job {
   site:Site
@@ -45,6 +45,10 @@ export class Behavior {
   constructor(toast:(msg:string,seconds?:number)=>void){this.toast=toast}
   start(p:Player,site:Site,action:string,blocked:Blocked){
     if(this.job)return
+    if(action==='PickUp'&&(p.holding||p.book)||action==='takeBook'&&(p.holding||p.food!=='empty')||action==='can'&&(p.book||p.food!=='empty')){
+      this.toast('请先归还手中物品或完成用餐')
+      return
+    }
     const path=route(p,site,p.swimming?()=>false:blocked)
     if(!path)return this.toast('前方受阻，请绕到家具正面')
     const j=this.job=new Job(site,action)
@@ -85,6 +89,13 @@ export class Behavior {
     const {site:q,action:k}=j,d=s.appliances!
     const room=q.room as SmartRoom
     switch(k){
+      case 'takeBook':case 'returnBook':p.book=k==='takeBook';break
+      case 'bedLight':{
+        const lamps=s.bedside??={primary:false,study:false}
+        const id=q.room==='study'?'study':'primary'
+        lamps[id]=!lamps[id]
+        break
+      }
       case 'entry':p.entry=!p.entry;break
       case 'home':case 'away':applyPreset(s,k);p.entry=k==='home';break
       case 'light':case 'dim':case 'tone':case 'curtain':{
@@ -111,7 +122,10 @@ export class Behavior {
       case 'Cook':d.cooking=true;break
       case 'pump':s.irrigating=!s.irrigating&&p.tank>0;this.toast(s.irrigating?'自动灌溉已开启':p.tank?'灌溉已停止':'储罐已空');break
       case 'can':case 'drop':p.holding=k==='can';break
-      case 'garage':s.garageClosed=!s.garageClosed;break
+      case 'garage':
+        if(s.incident==='garage'&&s.alert==='pending')alarmAction(s,'confirm')
+        else s.garageClosed=!s.garageClosed
+        break
       case 'car':this.toast('车辆停放中 · 车门已锁 · 车灯关闭');break
       case 'alarm':incident(s,p,q.id==='sensor'?'pool':q.id==='help'?'assistance':q.id==='garage'?'garage':'smoke');break
       case 'handle':this.resolve(p,s);break
@@ -160,7 +174,7 @@ export class Behavior {
       }
     }else{
       j.elapsed+=dt
-      const hit=j.seated?0:k==='PickUp'||q.id==='closet'?1.04:.55
+      const hit=j.seated?0:k==='takeBook'||k==='returnBook'||k==='can'||k==='drop'?.82:k==='PickUp'||q.id==='closet'?1.04:.55
       if(!j.fired&&j.elapsed>=hit){j.fired=true;this.contact(j,p,s)}
       if(!j.fired)return
       if(j.length===Infinity)p.rest={id:q.id,action:k,elapsed:j.elapsed,wake:j.wake}

@@ -62,7 +62,7 @@ export class Hud {
     row('sky',weather[s.weather].label);row('rate',p.rate+'×');row('toggle',s.paused?'继续':'暂停')
     row('room',rooms.find(r=>r.id===id)?.name??(id==='pool'?'泳池':id==='garage'?'车库':'庭院')) // 按房间标识取中文名称。
     row('env',f(temp,1)+' °C　湿度 '+f(rh)+'%　PM2.5 '+f(dust)+' µg/m³')
-    row('items',(p.holding?'水壶 '+f(p.can,1)+' L　':'')+({raw:'新鲜食材',clean:'洗净的食材',meal:'餐盘 · '+f(p.portion*100)+'%',empty:''})[p.food])
+    row('items',(p.book?'随身书籍　':'')+(p.holding?'水壶 '+f(p.can,1)+' L　':'')+({raw:'新鲜食材',clean:'洗净的食材',meal:'餐盘 · '+f(p.portion*100)+'%',empty:''})[p.food])
     row('power','用电 '+f(e.load,2)+'　光伏 '+f(e.solar,2)+'　电网 '+f(e.grid,2)+' kW')
     row('water','储水 '+f(p.tank)+' L　生活用水 '+f(p.water,1)+' L　'+f(p.kwh,2)+' kWh')
     row('prompt',prompt|| (nav==='locked'?'WASD  自由探索':nav==='fallback'||nav==='touch'?'按住拖动调整视角':'点击画面锁定鼠标'))

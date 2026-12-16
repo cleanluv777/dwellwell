@@ -541,7 +541,7 @@ box("Vanity counter",(3.82,.963,-2.67),(.77,.094,1.10),"white",bevel=.046)
 blob("Washbasin",(3.76,1.028,-2.64),(.245,.026,.28),"tile",interior)
 box("Mirror",(4.21,1.66,-2.63),(.047,.82,.69),"metal",bevel=.055)
 box("Shower tray",(2.32,.196,-3.46),(1.02,.054,.91),"white",bevel=.041)
-box("Shower pane",(2.85,1.19,-3.49),(.025,1.94,.76),"glass")
+box("Shower pane",(2.85,1.19,-3.49),(.025,1.94,.76),"glass",pick=True)
 box("Shower post",(2.86,1.19,-3.14),(.048,1.95,.057),"metal")
 box("Grab rail",(1.82,1.00,-2.49),(.20,.048,.62),"metal",bevel=.018)
 box("Toilet tank",(3.70,.695,-3.70),(.43,.65,.33),"white",bevel=.07)
@@ -613,7 +613,9 @@ for label,x,z in [("LivingPanel",-1.65,.795),("PrimaryPanel",-2.66,-.786),("Stud
                   ("GaragePanel",10.34,3.89),("BathPanel",3.47,-.795)]:
     box(label,(x,1.31,z),(.19,.26,.04),"trim",bevel=.014)
     box("Panel indicator",(x,1.32,z+(.024 if z>0 else -.024)),(.13,.105,.014),"pale")
-box("AC",(-.85,2.49,.83),(1.10,.26,.22),"white",bevel=.035)
+box("Panel stand",(-1.73,.83,.73),(.36,1.34,.08),"wood",bevel=.025)
+box("AirPanel",(-1.78,1.31,.673),(.18,.24,.045),"white",bevel=.01)
+box("AC",(.10,2.49,3.91),(1.10,.26,.22),"white",bevel=.035)
 box("BasinTap",(3.97,1.17,-2.64),(.044,.32,.04),"metal")
 box("BasinSpout",(3.86,1.32,-2.64),(.25,.04,.04),"metal")
 box("RainShower",(2.33,2.29,-3.57),(.33,.04,.4),"metal")
@@ -622,5 +624,18 @@ flush_boxes()
 (MODELS / "collisions.json").write_text(json.dumps(blockers, separators=(",",":"))+"\n")
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE / "DwellWell.blend"))
+# 保存编辑工程后才合并重复装饰。按父节点和材质分组，使光伏设备仍可整体拾取。
+repeated={"Standing seam","Conductive stripes","Photovoltaic cell seam","Tree crown","Leaf",
+          "Planting foliage","Front planting","Flower spike","Photovoltaic cells","PV aluminum frame"}
+parts=defaultdict(list)  # 每个组合键维护独立的网格列表。
+for obj in bpy.context.scene.objects:
+    if obj.type=="MESH" and obj.name.split(".")[0] in repeated:  # 忽略 Blender 自动追加的数字后缀。
+        parts[(obj.parent,obj.active_material)].append(obj)  # 归入同一局部坐标系和材质。
+for objects in parts.values():  # 逐组烘焙局部变换，保留材质与法线。
+    if len(objects)<2:continue
+    bpy.ops.object.select_all(action="DESELECT")  # 清除本轮以外的选择。
+    for obj in objects:obj.select_set(True)  # 选择组内网格。
+    bpy.context.view_layer.objects.active=objects[0]
+    bpy.ops.object.join()  # 合并到组内首个对象。
 bpy.ops.export_scene.gltf(filepath=str(MODELS / "dwellwell.glb"), export_format="GLB",
                           export_cameras=False, export_lights=False, export_animations=False, export_apply=True)

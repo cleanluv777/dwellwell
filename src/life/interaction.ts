@@ -3,7 +3,7 @@ import type { Player } from './model.ts'
 import type { State } from '../simulation.ts'
 
 export const labels:Record<string,string>={
-  SitIdle:'坐下',LeanBack:'靠坐休息',WatchTV:'观看电视',ReadBook:'阅读书籍',Sleep:'躺下休息',Dawn:'睡到次日 07:00',
+  SitIdle:'坐下',LeanBack:'靠坐休息',WatchTV:'观看电视',ReadBook:'阅读书籍',Sleep:'躺下休息',Dawn:'睡到次日 07:00',wake:'选择次日起床时间',takeBook:'拿起茶几上的书',returnBook:'把书放回茶几',bedLight:'开关床头灯',
   UseComputer:'使用电脑',Daily:'换日常装',Night:'换睡衣',Swimwear:'换泳装',PickUp:'取出食材',WashFood:'清洗食材',WashHands:'洗手',
   Cook:'烹饪',Eat:'坐下用餐',Shower:'淋浴',vent:'切换排风',hood:'切换油烟机',purifier:'切换空气净化',cooling:'切换空调',
   cooler:'目标温度 −1 °C',warmer:'目标温度 +1 °C',light:'开关灯光',dim:'调节亮度',tone:'切换色温',curtain:'开合窗帘',mode:'切换房间模式',
@@ -24,13 +24,16 @@ export const sites:Site[]=[
   site('sofa','沙发 · 中座','Sofa_seat001','living',-.1,1.98,S,seat,-.1,1.52,.71),
   site('left','沙发 · 西座','Sofa_seat','living',-.76,1.98,S,seat,-.76,1.54,.71),
   site('right','沙发 · 东座','Sofa_seat002','living',.56,1.98,S,seat,.56,1.54,.71),
+  site('book','茶几','TableBook','living',-.23,3.14,N,['takeBook','returnBook']),
+  site('bedlight','主卧床头灯','Table_lamp_shade001','primary',-2.85,-3.25,W,['bedLight']),
+  site('studyLight','次卧床头灯','Table_lamp_shade003','study',.71,-3.26,W,['bedLight']),
   site('chair','阅读椅','Reading_chair_seat','living',-5.13,2.23,N,['ReadBook','SitIdle','LeanBack'],-5.13,2.82,.68),
   site('living','客厅面板','LivingPanel','living',-1.74,1.33,N,panel),
-  site('air','空调与净化','AC','living',-1.82,.31,S,['cooling','cooler','warmer','purifier']),
+  site('air','空调与净化','AirPanel','living',-1.78,.22,S,['cooling','cooler','warmer','purifier']),
   site('primary','主卧面板','PrimaryPanel','primary',-2.76,-1.26,S,panel),
   site('study','次卧面板','StudyPanel','study',.36,-1.26,S,panel),
-  site('bed','主卧大床','Mattress','primary',-3.25,-2.43,E,['Sleep','Dawn'],-4.13,-2.56,.90),
-  site('single','次卧单人床','Mattress001','study',-.73,-1.28,S,['Sleep','Dawn'],-.72,-2.58,.90),
+  site('bed','主卧大床','Mattress','primary',-3.25,-2.43,E,['Sleep','Dawn','wake'],-4.13,-2.56,.90),
+  site('single','次卧单人床','Mattress001','study',-.73,-1.28,S,['Sleep','Dawn','wake'],-.72,-2.58,.90),
   site('closet','衣柜','WardrobeL','primary',-5.95,-1.005,N,['Daily','Night','Swimwear']),
   site('desk','书桌','Laptop_keyboard','study',.34,-1.38,E,['UseComputer'],.45,-1.89,.625),
   site('cold','冰箱','FridgePivot','kitchen',5.12,1.39,E,['PickUp']),
@@ -56,6 +59,8 @@ export const poolExit=site('exit','泳池台阶','PoolWater','pool',-7.71,7.78,N
 export function choices(site:Site,p:Player,s:State){
   const list=site.actions.filter(k=>{ // 按库存与活动状态筛选可执行行为。
     switch(k){
+      case 'takeBook':return !p.book
+      case 'returnBook':return p.book
       case 'PickUp':return p.food==='empty'
       case 'Cook':return p.food==='clean'||p.food==='raw'
       case 'WashFood':return p.food==='raw'

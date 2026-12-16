@@ -58,7 +58,7 @@ server.once('listening', () => {
   const address = server.address()
   const url = 'http://' + host + ':' + address.port + '/'
   console.log('宜居四境已启动 · ' + url)
-  if (process.argv.includes('--open')) {
+  if (process.argv.includes('--open') && process.env.DWELLWELL_NO_OPEN !== '1') {
     const launcher = process.platform === 'darwin' ? ['open', url]
       : process.platform === 'win32' ? ['rundll32.exe', 'url.dll,FileProtocolHandler', url]
       : ['xdg-open', url]

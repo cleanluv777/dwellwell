@@ -1,5 +1,5 @@
 import { Life } from './life/life'
-import { blocked, clamp } from './life/navigation'
+import { blocked, clamp, panelStand, intersects } from './life/navigation'
 import { settings as roomSettings } from './simulation'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -112,6 +112,7 @@ export class HouseScene {
     return { id: id as SmartRoom, room, light, opening: .82, brightness: 85, kelvin: 4100,
       diffuser: undefined as Standard | undefined, screen: undefined as Standard | undefined }
   })
+  private readonly bedside=[new THREE.PointLight(0xffbc78,0,2),new THREE.PointLight(0xffbc78,0,2)] // 两盏暖色床头灯，初始关闭、照射范围 2 米。
   private readonly cinema = new CinemaScreen()
   private readonly rain = new Rain()
   private readonly smoke = new Smoke()
@@ -190,6 +191,7 @@ export class HouseScene {
   private last = performance.now()
   private fpsTime = this.last
   private fpsCount = 0
+  private shadowAt=0
   private readonly labelClip = new THREE.Vector3()
 
   constructor(private readonly host: HTMLElement, labels: HTMLElement, private readonly hooks: Hook) {
@@ -244,7 +246,9 @@ export class HouseScene {
       this.pvFlow.group, this.gridFlow.group, this.rainFlow.group, this.irrigationFlow.group,
       this.poolAlarm.group, this.rain.drops, this.rain.ripples, this.smoke.group, this.waterGauge,
       ...this.roomLights.map(fixture => fixture.light))
-    this.world.add(this.analysis.group, this.halo)
+    this.bedside[0].position.set(-3.295,1.10,-3.27) // 主卧右侧床头柜。
+    this.bedside[1].position.set(.21,1.10,-3.29) // 次卧右侧床头柜。
+    this.world.add(this.analysis.group, this.halo,...this.bedside)
 
     for (const room of rooms) {
       const [x0, z0, x1, z1] = room.bounds
@@ -362,6 +366,8 @@ export class HouseScene {
 
   apply(state: State) {
     this.state = state
+    this.bedside[0].intensity=state.bedside?.primary?2:0
+    this.bedside[1].intensity=state.bedside?.study?2:0
     const day = sunlight(state.time)
     const reach = Math.cos(day.elevation) * 25
     const rainy = state.weather === 'rain'
@@ -897,7 +903,7 @@ export class HouseScene {
   }
 
   private collides(x: number, z: number) {
-    return blocked(this.blockers,x,z,this.garageClose>.71,.19)
+    return blocked(this.blockers,x,z,this.garageClose>.71,.19)||intersects(x,z,panelStand,.19)
   }
 
   private viewZoom() {
@@ -937,7 +943,7 @@ export class HouseScene {
       }
     } else this.controls.update()
     const step = this.state.paused ? 0 : delta
-    this.updateFixtures(step)
+    if(!this.life?.active||step>0)this.updateFixtures(step)
     this.elapsed += step
     const seconds = this.elapsed
     if (this.roomLights.some(room => home[this.state.roomModes[room.id]].screen)) this.cinema.render(seconds)
@@ -948,7 +954,7 @@ export class HouseScene {
     this.resident?.updatePose(incident === 'assistance' && alert === 'pending', step, seconds)
     if (this.alarmLight.visible) this.alarmLight.intensity = (incident === 'assistance' ? .22 : 1) * (14 + 6 * Math.sin(seconds * 8))
     const closing = this.state.garageClosed
-    this.garageClose = THREE.MathUtils.lerp(this.garageClose, closing ? 1 : 0, this.state.paused ? 1 : 1 - Math.exp(-step * 4))
+    this.garageClose = THREE.MathUtils.lerp(this.garageClose, closing ? 1 : 0, this.state.paused ? (this.life?.active?0:1) : 1 - Math.exp(-step * 4))
     const door = this.deck.get('GarageDoor')
     if (door) door.rotation.x = -this.garageClose * Math.PI / 2
     this.updateWater(step)
@@ -970,6 +976,9 @@ export class HouseScene {
     }
     this.analysis.render(seconds)
     this.trackDevice()
+    // 生活模式下阴影以约 24 Hz 刷新，镜头和骨骼仍逐帧更新。
+    this.renderer.shadowMap.autoUpdate=!this.life?.active
+    if(this.life?.active&&now-this.shadowAt>40){this.renderer.shadowMap.needsUpdate=true;this.shadowAt=now}
     this.renderer.render(this.world, this.activeCamera)
     this.camera.getWorldDirection(this.look)
     this.compass.style.transform = 'rotate(' + (-Math.atan2(this.look.x, -this.look.z)) + 'rad)'
