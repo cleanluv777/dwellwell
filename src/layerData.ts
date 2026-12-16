@@ -1,3 +1,4 @@
+import type { History } from './life/model'
 import house from './house.json' with { type: 'json' }
 import type { Layer, State } from './simulation'
 
@@ -19,6 +20,7 @@ export function layerDefaults() {
   return {
     cooling: false, cooking: false, shower: false, vent: false, hood: false, purifier: false,
     opacity: 74, labels: true, contours: true, motion: true,
+    source:'family' as 'family'|'today'|'all', logs:undefined as undefined|{today:History,all:History},
     member: 'all' as Member | 'all',
     split: 50, focus: '', comparing: false,
   }
@@ -37,6 +39,8 @@ export function roomStops(id: string, member: Options['member']) {
 
 export function scenario(s: State, options: Options, sun: number) {
   return {
+    activity:options.source==='family'?undefined:options.logs?.[options.source],
+    climate:s.climate?structuredClone(s.climate):undefined, // 给基准对比保存各房间环境偏移的独立快照。
     sun, time: s.time, sky: s.weather, rain: s.weather === 'rain' ? s.rainfall / 14 : 0,
     smoke: s.incident === 'smoke' && s.alert === 'pending',
     member: options.member, cooling: options.cooling, cooking: options.cooking, shower: options.shower,
@@ -55,7 +59,9 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
   const windowX = ({living:-3.42, primary:-4.49, study:-.57, kitchen:4.88} as Record<string,number>)[id]
   const south = lounge || kitchen
   if (layer === 'activity') {
-    for (const p of roomStops(id,s.member)) {
+    // 按房间过滤生活网格，家庭预设仍按成员读取。
+    const stops=s.activity?Object.values(s.activity.cells).filter(v=>v.room===id):roomStops(id,s.member)
+    for (const p of stops) {
       total += p.seconds
       sources.push([p.x,p.z,p.seconds,.68,.68])
     }
@@ -90,6 +96,7 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
       sources.push([-3.7,2.3,-4,2.6,2.1])
     }
   }
+  if(layer!=='activity')base+=s.climate?.[id]?.[layer==='temperature'?0:layer==='humidity'?1:2]??0
   function sample(x: number,z: number) {
     let value = base
     for (const [cx,cz,gain,rx,rz] of sources) {

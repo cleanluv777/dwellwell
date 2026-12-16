@@ -1,3 +1,6 @@
+import { Life } from './life/life'
+import { blocked, clamp } from './life/navigation'
+import { settings as roomSettings } from './simulation'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -24,7 +27,7 @@ type LockRequest = {
   timer: number; deadline: number
 }
 type WalkInput = WalkMode | { state: 'locked' } | LockRequest | { state: 'paused'; resume: WalkMode }
-type Hook = { zone(id:string):void; pick(id: string | null): void; fps(value: number): void; navigationChanged(): void }
+type Hook = { leaveLife(layer?:State['layer']):void; zone(id:string):void; pick(id: string | null): void; fps(value: number): void; navigationChanged(): void }
 type Standard = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
 
 export const views: Record<string, { title: string; camera: Point; target: Point }> = {
@@ -113,6 +116,7 @@ export class HouseScene {
   private readonly rain = new Rain()
   private readonly smoke = new Smoke()
   private readonly waterNormalMap = waterNormals()
+  private readonly nightSky=new THREE.Color('#1c304e') // 夜空底色。
   private readonly sky = new THREE.Color('#dce5dd')
   private readonly groundMaterial = new THREE.MeshStandardMaterial({ color: '#bacbbd', roughness: 1 })
   private elapsed = 0
@@ -132,6 +136,7 @@ export class HouseScene {
     [-8.53,.18,9.35],[-8.53,.18,6.06]], 0xfd562d)
   private readonly alarmLight = new THREE.PointLight(0xff4336, 11, 3.3, 2)
   private readonly roomMaps = new Map<string, THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>>()
+  life?:Life
   readonly analysis = new LayerScene()
   private readonly orthographic = new THREE.OrthographicCamera(-1,1,1,-1,.05,110)
   private activeCamera: THREE.Camera = this.camera
@@ -223,7 +228,7 @@ export class HouseScene {
       this.groundMaterial,
     )
     ground.rotation.x = -Math.PI / 2
-    ground.position.y = -.653
+    ground.position.y = -1.61
     ground.receiveShadow = true
 
     this.sun.castShadow = true
@@ -261,7 +266,8 @@ export class HouseScene {
     this.renderer.setAnimationLoop(t => this.render(t))
   }
 
-  async load() {
+  async load(state=this.state) {
+    this.state=state
     const mtl = new MTLLoader().loadAsync(ROOT + 'stool.mtl')
     const [villa, fbx, stool, blockers] = await Promise.all([
       new GLTFLoader().loadAsync(ROOT + 'dwellwell.glb'),
@@ -340,6 +346,17 @@ export class HouseScene {
         mesh.receiveShadow = true
       })
     }
+    this.life=new Life({
+      house:this.model,world:this.world,stool,camera:this.camera,keys:this.keys,boxes:this.blockers,
+      records:p=>{this.analysis.options.logs={today:p.today,all:p.all}},
+      nav:()=>this.navigation,release:()=>this.releaseMouse(),garage:()=>this.garageClose,
+      focus:()=>{
+        if(this.navigation==='paused')this.setWalkInput(this.mouseInput())
+        this.renderer.domElement.focus({preventScroll:true}) // 恢复键盘输入而不滚动页面。
+      },
+      apply:()=>this.apply(this.state),outline:node=>this.setOutline(node),leave:this.hooks.leaveLife,
+      water:level=>{if(level!==undefined)this.storedWater=level;return this.storedWater}
+    },this.state)
     this.apply(this.state)
   }
 
@@ -352,11 +369,15 @@ export class HouseScene {
     this.sun.intensity = (.2 + 2.9 * day.factor) * weather[state.weather].factor
     this.sun.color.set(rainy ? '#bbcde3' : day.factor > .68 ? '#fff0da' : '#ffcf99')
     this.sky.set(rainy ? '#9aaaaf' : '#dce5dd')
+    const daylight=THREE.MathUtils.smoothstep(state.time,5,7)*(1-THREE.MathUtils.smoothstep(state.time,17,19)) // 晨昏两小时内平滑过渡。
+    this.sky.lerp(this.nightSky,1-daylight) // 按夜色权重调和背景与雾。
+    this.sun.intensity*=daylight
     this.world.fog?.color.copy(this.sky)
-    this.groundMaterial.color.set(rainy ? '#94a4a0' : '#bacbbd')
+    this.groundMaterial.color.set(rainy ? '#94a4a0' : '#bacbbd').lerp(this.nightSky,1-daylight) // 远景同步变暗。
     this.fill.color.set(rainy ? '#d1dfee' : '#f2f5ef')
     this.fill.intensity = rainy ? .94 : .93 + .53 * day.factor
-    this.world.environmentIntensity = .12 + .13 * day.factor
+    this.fill.intensity*=.32+.68*daylight
+    this.world.environmentIntensity = .03+.09*daylight+.13*day.factor
     for (const name of ['Roof', 'GarageRoof', 'SouthFacade', 'EastFacade']) {
       const target = this.deck.get(name)
       if (target) target.visible = !state.cutaway
@@ -377,7 +398,7 @@ export class HouseScene {
     }
     const device = devices.find(d => d.id === state.selected)
     const selected = device && this.deck.get(device.node)
-    this.setOutline(selected && this.visible(selected) ? selected : undefined)
+    if(!this.life?.active)this.setOutline(selected && this.visible(selected) ? selected : undefined)
     this.edgeMaterial.color.set(running && device?.id === event.sensor ? '#ffad7e' : '#91ffdc')
     if (state.selected) this.highlight(state.selected, '#a4edb2', .42)
     if (running) {
@@ -459,6 +480,7 @@ export class HouseScene {
       edge.matrix.copy(edge.userData.source.matrixWorld)
       edge.matrixWorldNeedsUpdate = true
     }
+    if(this.life?.active)return
     this.bounds.setFromObject(this.outlined).getCenter(this.focusPoint)
     this.focusPoint.y = this.bounds.max.y
     // Anchor above wide sloped panels, not in the middle of their projection.
@@ -501,7 +523,21 @@ export class HouseScene {
     return true
   }
 
+  beginLife(){
+    if(!this.life||this.life.active)return
+    this.leaveWalk()
+    this.view='life'
+    this.activeCamera=this.camera
+    this.tween=undefined
+    this.controls.enabled=false
+    this.camera.zoom=1;this.camera.fov=59
+    this.camera.updateProjectionMatrix() // 以第三人称视场角覆盖原视点投影。
+    this.setWalkInput(this.mouseInput())
+    void this.life.enter()
+  }
+
   go(view: string, cinema = false) {
+    this.camera.near=.055
     this.controls.maxPolarAngle = Math.PI / 2 - .032
     if (view === 'walk') {
       if (!this.firstPerson) this.startWalk()
@@ -524,7 +560,7 @@ export class HouseScene {
   }
 
   private get firstPerson() {
-    return this.view === 'walk'
+    return this.view === 'walk'||this.view==='life'
   }
 
   get navigation() {
@@ -574,6 +610,7 @@ export class HouseScene {
   }
 
   private clearInput() {
+    this.life?.motion.stop()
     this.keys.clear() // 同时清除方向键、WASD 和左右 Shift。
     this.pointer = undefined
   }
@@ -600,6 +637,7 @@ export class HouseScene {
     if (!this.firstPerson || this.navigation === 'paused') return this.clearInput()
     const resume = input === 'touch' || input === 'fallback' ? input : 'ready'
     this.setWalkInput({ state: 'paused', resume })
+    if(this.life?.active&&!this.life.hud.menu.length)this.life.pause()
   }
 
   releaseMouse() {
@@ -667,6 +705,7 @@ export class HouseScene {
 
   private turn(dx: number, dy: number) {
     // 相机前向为 (sin(yaw), 0, -cos(yaw))，右移增大偏航角。
+    if(this.life?.active)return this.life.camera.turn(dx,dy)
     this.yaw += dx * .004
     // 屏幕向下为正。clamp 把调整后的俯仰角限制在 ±1.22 弧度。
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * .004, -1.22, 1.22)
@@ -674,6 +713,13 @@ export class HouseScene {
 
   private bindNavigation() {
     const canvas = this.renderer.domElement
+    // 用非被动滚轮监听阻止页面滚动，将滚轮像素换算成跟随距离。
+    canvas.addEventListener('wheel',e=>{
+      if(!this.life?.ready||this.state.paused)return
+      e.preventDefault() // 保留画布焦点。
+      const cam=this.life.camera
+      cam.distance=clamp(cam.distance+e.deltaY*.002,.65,6)
+    },{passive:false})
     // 监听文档的实际锁定变更，独立于 Promise 完成顺序。
     document.addEventListener('pointerlockchange', () => this.lockChanged())
     // 错误事件没有请求编号。Promise 由自身回调处理，旧接口遇到归属不明的错误时继续等待。
@@ -699,7 +745,7 @@ export class HouseScene {
 
     // 只在画布接收移动键，保留面板控件和全局快捷键的原有行为。
     canvas.addEventListener('keydown', event => {
-      if (!this.canWalk || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+      if ((this.life?.active?!this.life.ready||this.state.paused||this.life.hud.menu.length:!this.canWalk) || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
       // includes 检查按下的物理键码是否属于移动或加速键。
       if (!['ShiftLeft', 'ShiftRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) return
       event.preventDefault() // 避免方向键滚动页面。
@@ -709,6 +755,7 @@ export class HouseScene {
 
     // 左键点击只能恢复与本次按下对应的操作，Esc 前按住、暂停后松开的点击无效。
     canvas.addEventListener('click', event => {
+      if(this.life?.active&&(this.life.hud.menu.length||this.state.paused))return
       if (!event.isTrusted || event.button !== 0) return
       const pointer = this.pointer
       this.pointer = undefined
@@ -791,6 +838,7 @@ export class HouseScene {
   }
 
   private pick(event?: PointerEvent) {
+    if(this.life?.active)return
     const ndc = new THREE.Vector2() // 默认坐标 (0, 0) 对应画布中心。
     if (event) {
       const rect = this.renderer.domElement.getBoundingClientRect() // 读取画布在浏览器视口中的边界。
@@ -849,10 +897,7 @@ export class HouseScene {
   }
 
   private collides(x: number, z: number) {
-    const r = .19
-    const garageShut = this.garageClose > .71 && x > 7.12 && x < 10.32 && Math.abs(z - 3.76) < .32
-    return x < -11.35 || x > 11.35 || z < -5.45 || z > 9.93 || garageShut
-      || this.blockers.some(([x0, z0, x1, z1]) => x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r)
+    return blocked(this.blockers,x,z,this.garageClose>.71,.19)
   }
 
   private viewZoom() {
@@ -873,9 +918,10 @@ export class HouseScene {
   }
 
   private render(now: number) {
-    const delta = THREE.MathUtils.clamp((now - this.last) / 1000, 0, .05)
+    const delta = THREE.MathUtils.clamp((now - this.last) / 1000, 0, this.life?.active?.25:.05)
     this.last = now
-    if (this.firstPerson) {
+    if(this.life?.active){if(delta>0)this.life.tick(delta)}
+    else if (this.firstPerson) {
       if (this.canWalk) this.walk(delta)
     } else if (this.tween) {
       const tween = this.tween
@@ -939,7 +985,7 @@ export class HouseScene {
   private updateFixtures(delta: number) {
     const smoothing = this.state.paused ? 1 : 1 - Math.exp(-delta * 6.5)
     for (const fixture of this.roomLights) {
-      const settings = home[this.state.roomModes[fixture.id]]
+      const settings = roomSettings(this.state,fixture.id)
       fixture.opening = THREE.MathUtils.lerp(fixture.opening, settings.curtain / 100, smoothing)
       fixture.brightness = THREE.MathUtils.lerp(fixture.brightness, settings.brightness, smoothing)
       fixture.kelvin = THREE.MathUtils.lerp(fixture.kelvin, settings.kelvin, smoothing)
@@ -960,8 +1006,8 @@ export class HouseScene {
   }
 
   private updateWater(delta: number) {
-    this.storedWater = waterLevel(this.state, this.storedWater, delta)
-    this.irrigationFlow.group.visible = this.state.mode === 'green' && this.state.irrigating && this.storedWater > 0
+    if(!this.life?.active)this.storedWater = waterLevel(this.state, this.storedWater, delta)
+    this.irrigationFlow.group.visible = (this.life?.active||this.state.mode === 'green') && this.state.irrigating && this.storedWater > 0
     const fill = this.storedWater / tankCapacity
     this.waterGauge.scale.y = Math.max(.012, fill)
     this.waterGauge.position.y = .194 + .33 * fill

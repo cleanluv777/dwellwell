@@ -94,7 +94,17 @@ export const incidents = {
 export const alerts: Record<AlertState, string> = { ready: '正常', pending: '报警待处理', confirmed: '处理中', cleared: '已解除' }
 export const sensorIncidents = Object.fromEntries(Object.entries(incidents).map(([id, event]) => [event.sensor, id as Incident]))
 
+export type LightSettings = {brightness:number,kelvin:number,curtain:number}
+export type Appliances = { cooling:boolean, purifier:boolean, hood:boolean, vent:boolean, computer:boolean, cooking:boolean, shower:boolean }
+export const watts={cooling:950,purifier:45,hood:160,vent:32,computer:90,shower:2200}
+export function settings(s:State,room:SmartRoom){
+  const base=home[s.roomModes[room]],override=s.lights?.[room]
+  return override?{...base,...override}:base
+}
 export interface State {
+  lights?: Partial<Record<SmartRoom,LightSettings>>
+  appliances?: Appliances
+  climate?: Record<string,number[]>
   mode: Mode
   layer: Layer
   cutaway: boolean
@@ -148,10 +158,10 @@ export function runoff(state: State) {
 }
 
 // One real second stands for two simulated minutes.
-export function waterLevel(state: State, current: number, seconds: number) {
+export function waterLevel(state: State, current: number, seconds: number, minutesPerSecond=2) {
   if (state.paused) return current
   const released = state.irrigating && current > 0 ? irrigationRate : 0
-  return Math.max(0, Math.min(tankCapacity, current + (runoff(state) - released) * seconds * 2))
+  return Math.max(0, Math.min(tankCapacity, current + (runoff(state) - released) * seconds * minutesPerSecond))
 }
 
 export function formatTime(time: number) {
@@ -165,6 +175,7 @@ export function activeAlert(s: State) {
 
 export function applyPreset(s: State, id: Preset) {
   const { living, primary, study } = presets[id]
+  s.lights = {}
   s.preset = id
   s.roomModes = { living, primary, study }
   s.armed = id === 'away'
@@ -176,6 +187,7 @@ export function applyPreset(s: State, id: Preset) {
 }
 
 export function setRoomMode(s: State, room: SmartRoom, mode: HomeMode) {
+  if(s.lights)delete s.lights[room]
   if (s.roomModes[room] === mode) return
   s.roomModes[room] = mode
   s.preset = null
@@ -197,13 +209,15 @@ export function energy(s: State) {
   let lights = 0
   let screens = 0
   for (const [room, mode] of Object.entries(s.roomModes)) {
-    const setting = home[mode]
+    const setting = settings(s,room as SmartRoom)
     lights += (room === 'living' ? .10 : .05) * setting.brightness / 100
     if (setting.screen) screens += room === 'living' ? .16 : .09
   }
   const security = (s.armed ? .01 : 0) + (activeAlert(s) ? .03 : 0)
-  const stove = s.incident === 'smoke' && s.alert === 'pending' ? 1.5 : 0
+  const stove = s.appliances?.cooking || s.incident === 'smoke' && s.alert === 'pending' ? 1.5 : 0
   const pump = s.irrigating ? .12 : 0
-  const added = lights + screens + security + stove + pump
-  return { ...power(s.time, s.weather, s.baseLoad + added), lights, screens, security, stove, pump, added }
+  let extra=0
+  for(const id of Object.keys(watts) as (keyof typeof watts)[])if(s.appliances?.[id])extra+=watts[id]/1000 // 按设备键累加，瓦换算为千瓦。
+  const added = lights + screens + security + stove + pump + extra
+  return { ...power(s.time, s.weather, s.baseLoad + added), lights, screens, security, stove, pump, extra, added }
 }

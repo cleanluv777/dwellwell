@@ -1,0 +1,265 @@
+import type { Object3D, PerspectiveCamera } from 'three'
+import { activeAlert, initialState, weather, type Layer, type State, type Weather } from '../simulation.ts'
+import { Follow } from './camera'
+import { loadActor } from './character'
+import { Stage } from './stage'
+import { Hud } from './hud'
+import { Behavior } from './behavior'
+import { candidates, choices, labels, poolExit, type Site } from './interaction'
+import { advance, fresh, history, newDevices } from './model'
+import { blocked, clamp, distance, entryLeaf, extras, input, intersects, Motion, radius, spawn, type Rect } from './navigation'
+import { openSave, restore, transfer } from './storage'
+
+type Host={
+  house:Object3D,stool:Object3D,world:Object3D,camera:PerspectiveCamera,boxes:Rect[],keys:Set<string>,
+  nav:()=>string,release:()=>void,focus:()=>void,apply:()=>void,outline:(node?:Object3D)=>void,
+  records:(p:ReturnType<typeof fresh>)=>void,leave:(layer?:Layer)=>void,water:(level?:number)=>number,garage:()=>number
+}
+const menu:Record<string,string>={resume:'继续生活',save:'保存进度',reset:'返回门口',new:'重新开始',exit:'退出模拟',
+  activity:'查看活动轨迹',temperature:'查看环境图层',cancel:'取消',confirm:'确认清除并重新开始',retry:'重试加载'}
+export class Life {
+  active=false
+  ready=false
+  p=fresh()
+  camera=new Follow()
+  motion=new Motion()
+  hud=new Hud(id=>this.click(id))
+  behavior=new Behavior((msg,seconds)=>this.hud.toast(msg,seconds))
+  stage?:Stage
+  target?:Site
+  private session=0
+  private first=true
+  private saved=0
+  private ui=0
+  private update=0
+  private pauseBefore=false
+  private selected=''
+  private list:Site[]=[]
+  private boxes:Rect[]
+  private walls:Rect[]
+  private leaf=entryLeaf(1)
+  private loading?:ReturnType<typeof loadActor>
+  private h:Host
+  private state:State
+  constructor(h:Host,state:State){
+    this.h=h;this.state=state
+    this.boxes=h.boxes.concat(extras) // 保留原始碰撞顺序并补足家具和花坛。
+    this.walls=h.boxes.slice(1,28).filter((_,i)=>i!==5).concat(extras.slice(12,14)) // 选取墙体，排除车辆与泳池。
+    window.addEventListener('pagehide',()=>this.save()) // 离开页面前提交当前稳定快照。
+  }
+  async enter(){
+    if(this.active)return
+    const id=++this.session,h=this.h,s=this.state
+    this.active=true;this.ready=false;this.pauseBefore=s.paused;s.paused=true
+    this.hud.root.hidden=false
+    document.body.classList.add('living') // 收拢原有面板。
+    this.hud.toast('正在载入住户和生活道具…',90)
+    try{
+      this.loading??=loadActor()
+      const actor=await this.loading
+      if(this.session!==id)return
+      if(!this.stage){
+        this.stage=new Stage(actor,h.house,h.stool)
+        h.world.add(this.stage.world) // 仅在首次有效进入时挂载。
+      }
+      let alert=''
+      this.p.tank=h.water()
+      if(this.first){
+        try{
+          await openSave()
+          const raw=await transfer()
+          if(this.session!==id)return
+          if(raw){
+            const data=restore(raw)
+            const keep=activeAlert(s)?{incident:s.incident,alert:s.alert}:{}
+            Object.assign(s,data.house,keep) // 已有未解除事件优先。
+            this.p=data.player
+            alert='已继续上次生活'
+          }
+        }catch{alert='存档不可用，使用当前内存进度'}
+        if(this.session!==id)return
+        this.first=false
+      }
+      const p=this.p
+      s.appliances??=newDevices()
+      s.appliances.cooking=s.appliances.shower=false
+      s.appliances.computer=p.rest?.action==='UseComputer'
+      s.paused=false;s.layer='none';s.cutaway=false;s.mode='overview';s.selected=null;s.time=p.minute/60
+      this.stage.entry=+p.entry;this.leaf=entryLeaf(+p.entry)
+      if(!p.swimming&&this.hit(p.x,p.z)){Object.assign(p,spawn);p.rest=null} // 存档站位因门状态失效时安全复位。
+      this.behavior.restore(p)
+      this.camera.reset(p.yaw)
+      this.stage.world.visible=true
+      this.hud.close();this.hud.toast(alert||'点击画面锁定鼠标 · 靠近目标按 E',4)
+      this.ready=true;this.ui=this.update=this.saved=0
+      h.focus();this.refresh()
+    }catch(error){
+      if(this.session!==id)return
+      this.loading=undefined
+      this.hud.toast('载入失败，请检查本地模型')
+      this.hud.show(error instanceof Error?error.message:'载入失败',['retry','exit'],menu)
+    }
+  }
+  clearRecords(){
+    this.p.all=history();this.p.today=history()
+    this.h.records(this.p)
+    transfer({player:this.p,house:this.state}).catch(()=>this.hud.toast('清除记录保存失败')) // 更新当前槽中的活动数据。
+  }
+  exit(){
+    if(!this.active)return
+    if(this.ready){this.save();this.h.records(this.p)}
+    this.session++;this.active=this.ready=false
+    this.h.release();this.motion.stop();this.h.outline()
+    this.stage?.reset()
+    this.state.paused=this.pauseBefore
+    if(this.state.appliances)this.state.appliances.cooking=this.state.appliances.shower=this.state.appliances.computer=false
+    this.hud.root.hidden=true;this.hud.close()
+    this.hud.root.classList.remove('quiet');document.body.classList.remove('living') // 恢复原页面的 HUD 和布局。
+    this.target=undefined;this.selected=''
+  }
+  save(manual=false){
+    if(!this.ready)return
+    this.saved=0
+    transfer({player:this.p,house:this.state}).then(()=>{if(manual)this.hud.toast('进度已保存')},()=>this.hud.toast('保存失败，请检查浏览器存储空间')) // 事务完成后显示结果。
+  }
+  pause(paused=true){
+    if(!this.ready)return
+    this.state.paused=paused
+    this.motion.stop()
+    if(paused){
+      this.hud.show('生活暂停',['resume','save','reset','activity','temperature','new','exit'],menu)
+      this.h.release();this.save()
+    }else this.close()
+  }
+  private close(){
+    this.hud.close();this.h.focus()
+  }
+  private refresh(){
+    this.h.water(this.p.tank)
+    this.h.apply()
+    this.update=.18
+  }
+  private hit=(x:number,z:number)=>blocked(this.boxes,x,z,this.state.garageClosed||this.h.garage()>.18,radius)||intersects(x,z,this.leaf,radius)
+  private wall=(x:number,z:number)=>blocked(this.walls,x,z,this.state.garageClosed,.035)||intersects(x,z,this.leaf,.035)
+  private nearby(){
+    this.list=candidates(this.p,this.state,this.camera.yaw,this.wall)
+    const previous=this.list.find(q=>q.id===this.selected) // 保留 Tab 指定的有效目标。
+    if(!previous)this.selected=''
+    this.target=previous??this.list[0]
+  }
+  private execute(k:string){
+    if(!this.target||!choices(this.target,this.p,this.state).includes(k))return // 防止菜单打开后条件变化。
+    this.behavior.start(this.p,this.target,k,this.hit)
+    if(this.behavior.job){this.motion.stop();this.h.keys.clear()} // 交出移动权。
+  }
+  private interact(){
+    if(this.behavior.job)return this.behavior.stop(this.p,this.state)
+    this.nearby()
+    if(!this.target)return
+    const list=choices(this.target,this.p,this.state)
+    if(list.length===1)return this.execute(list[0])
+    this.hud.show(this.target.name,[...list,'cancel'],{...labels,cancel:'取消'})
+    this.motion.stop();this.h.release()
+  }
+  click(id:string){
+    const s=this.state,p=this.p
+    if(id==='exit')return this.h.leave()
+    if(id==='retry'){this.exit();void this.enter();return}
+    if(!this.ready)return
+    switch(id){
+      case 'pause':case 'resume':return this.pause(!s.paused)
+      case 'save':this.save(true);break
+      case 'cancel':if(s.paused)return this.pause();this.close();break
+      case 'new':return this.hud.show('清除本次存档与活动记录？',['cancel','confirm'],menu)
+      case 'confirm':
+        this.behavior.stop(p,s,true)
+        this.p=fresh()
+        Object.assign(s,initialState(),{time:8,appliances:newDevices(),lights:{},climate:{}}) // 清除生活关联状态并保留同一共享对象。
+        this.stage!.entry=1
+        this.save(true);this.refresh();this.pause(false);this.camera.reset(this.p.yaw);break
+      case 'reset':
+        this.behavior.stop(p,s,true)
+        if(p.swimming)p.outfit=p.beforePool
+        p.swimming=false
+        Object.assign(p,spawn) // 安全回到住宅门外。
+        this.camera.reset(p.yaw);this.motion.stop();this.pause(false);break
+      case 'temperature':case 'activity':return this.h.leave(id)
+      case 'sky':{
+        const skies=Object.keys(weather) as Weather[] // 依次遍历四种天气。
+        s.weather=skies[(skies.indexOf(s.weather)+1)%skies.length];this.refresh();break // 找到当前天气的后一项。
+      }
+      case 'rate':p.rate=({1:2,2:5,5:10,10:1} as Record<number,number>)[p.rate];break
+      case 'alarm':if(!s.paused)this.behavior.resolve(p,s);break
+      case 'interact':if(!this.hud.menu.length)this.interact();break
+      default:this.close();this.execute(id)
+    }
+    if(!this.hud.menu.length)this.h.focus()
+  }
+  key(e:KeyboardEvent){
+    if(e.isComposing||e.altKey||e.metaKey||e.ctrlKey)return
+    const key=e.code,ui=this.hud
+    if(key==='Tab'||key==='Space'||key.startsWith('Arrow'))e.preventDefault() // 生活模式由键盘导航接管方向键、空格和 Tab。
+    if(e.repeat)return
+    if(key==='Space')return this.pause(!this.state.paused)
+    if(key==='KeyR')return this.click('reset')
+    if(key==='Escape'){
+      if(ui.menu.length&&!this.state.paused)return this.close()
+      return this.pause(true)
+    }
+    if(ui.menu.length){
+      if(key==='ArrowDown'||key==='ArrowUp')return ui.select(key==='ArrowDown'?1:-1)
+      const id=ui.menu[key==='Enter'?ui.index:Number(e.key)-1] // 将数字键转成从零开始的菜单索引。
+      if(id)this.click(id)
+      return
+    }
+    if(!this.ready)return
+    if(key==='KeyH')ui.root.classList.toggle('quiet') // 切换净屏。
+    if(key==='KeyF')this.click('alarm')
+    if(key==='KeyE')this.interact()
+    if(key==='Tab'&&!this.behavior.job&&this.list.length){
+      this.target=this.list[(this.list.indexOf(this.target!)+1)%this.list.length] // 循环切换当前候选。
+      this.selected=this.target.id
+    }
+  }
+  tick(dt:number){
+    if(!this.ready||this.state.paused||!this.stage)return
+    const p=this.p,h=this.h,s=this.state,b=this.behavior
+    const dir=input(h.keys,this.camera.yaw)
+    const startX=p.x,startZ=p.z
+    if(this.hud.menu.length)this.motion.stop()
+    else if((dir.x||dir.z)&&b.job)b.stop(p,s)
+    const running=p.needs[0]>8&&(h.keys.has('ShiftLeft')||h.keys.has('ShiftRight')) // 任一 Shift 按住且体力足够。
+    if(!b.job&&!this.hud.menu.length){
+      this.motion.move(p,dir,p.swimming?.9:running?3.2:1.4,dt,p.swimming?
+        (x,z)=>x< -7.72||x> -3.21||z<6.99||z>8.45||x< -6.69&&z<7.72:this.hit)
+    }
+    const old=b.job?.phase
+    b.tick(p,s,dt,this.hit)
+    const j=b.job,q=j?.site
+    if(j?.phase==='enter'&&old!=='enter'&&q){
+      const yaw:Record<string,number>={bed:1.27,single:-1.1,desk:2.54,meal:1.08,chair:-2.32,stove:2.9,sink:.44,basin:1.99,shower:-.28,
+        flowers:1.11,west:-.72,pool:2.26,exit:2.26,lounge:1.15,tank:.91}
+      if(j.seated||q.id in yaw)this.camera.frame(yaw[q.id]??(j.name==='WatchTV'?2.4:.64),j.bed?.76:j.swimming?.42:.32)
+    }
+    const speed=distance(p,{x:startX,z:startZ})/dt
+    const moving=speed>.08
+    const action=j?.phase==='perform'&&j.fired?j.name:p.swimming?(moving?'Swim':'SwimIdle'):moving?(speed>1.82?'Run':'Walk'):'Idle'
+    const wet=s.irrigating
+    if(!(j?.action==='Dawn'&&j.elapsed>1))advance(p,s,dt*p.rate,action,j?.at)
+    if(wet&&!s.irrigating)this.hud.toast('雨水储罐已空，灌溉停止')
+    this.stage.draw(p,j,dt,speed,b.reaction,s.time)
+    this.leaf=entryLeaf(this.stage.entry)
+    this.camera.update(h.camera,this.stage.focus,dt,this.walls,this.boxes,this.leaf,p.swimming)
+    this.update-=dt;this.ui-=dt;this.saved+=dt
+    if(this.saved>12)this.save()
+    if(this.update<=0)this.refresh()
+    if(this.ui<=0){
+      this.ui=.09
+      if(!j&&!this.hud.menu.length)this.nearby()
+      const obj=this.target
+      h.outline(!j&&obj?h.house.getObjectByName(obj.node):undefined) // 复用设备轮廓边线。
+      const prompt=j?'E　'+(j.phase==='perform'?'结束':'取消')+labels[j.action]:obj?'E　'+obj.name+' · '+labels[choices(obj,p,s)[0]]+(this.list.length>1?'　Tab 切换':''):p.swimming?'游向西北侧台阶上岸':p.needs[1]<25?'饥饿 · 去厨房准备食物':p.needs[2]<30?'清洁度偏低 · 去洗漱':''
+      this.hud.draw(p,s,action,prompt,h.nav())
+    }
+  }
+}

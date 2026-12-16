@@ -166,11 +166,17 @@ export class LayerScene {
   readonly readings = new Map<string,Reading>()
   private readonly surfaces = rooms.map(roomSurface)
   private readonly air = airborne()
+  // 最近 512 个轨迹点预分配，切换数据源时重写缓冲区。
+  private route=new THREE.Line(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(512*3),3)),
+    new THREE.LineBasicMaterial({color:0x144947,depthTest:false,transparent:true,opacity:.88}))
   private key = ''
   private reference?: Scenario
   private lastLayer = 'none'
 
   constructor() {
+    this.route.frustumCulled=false
+    this.route.renderOrder=8
+    this.group.add(this.route) // 与原有图层同步隐藏。
     this.group.visible = false
     this.group.add(...this.surfaces.map(m=>m.mesh),this.air.points)
   }
@@ -191,6 +197,14 @@ export class LayerScene {
     else this.reference ??= current
     const key = JSON.stringify([current,this.reference])
     const activity = layer === 'activity'
+    this.route.visible=activity&&!!current.activity
+    if(this.route.visible&&key!==this.key){
+      const trail=current.activity!.trail
+      const pos=this.route.geometry.getAttribute('position') // 获取共享顶点缓冲区。
+      for(const [i,p] of trail.entries())pos.setXYZ(i,p.x,.26,p.z) // 用序号和世界位置写入路径点。
+      pos.needsUpdate=true
+      this.route.geometry.setDrawRange(0,trail.length) // 仅绘制有效段。
+    }
     for (const surface of this.surfaces) {
       const {room,mesh,uniforms} = surface
       if (key !== this.key) this.readings.set(room.id,surface.fill(layer,current,this.reference))

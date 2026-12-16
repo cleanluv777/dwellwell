@@ -1,3 +1,4 @@
+import { labels as actionNames } from './life/interaction'
 import { devices, family, layerDefaults, palettes, type Metric, type Options, type Switch } from './layerData'
 import { formatTime, layers, rooms, weather, type Layer, type State } from './simulation'
 import type { LayerScene } from './layerScene'
@@ -41,7 +42,7 @@ function controls(layer:Metric,o:Options) {
     <section class="panel-section field-actions">
       ${choices('metric',[['temperature','温度'],['humidity','湿度'],['particles','PM2.5'],['activity','活动']])}
       <p>${notes[layer]}</p>
-      ${env}${members}
+      ${env}${activity?choices('source',[['family','家庭预设'],['today','玩家今天'],['all','生活累计']])+'<div id="activity-family">'+members+'</div><p id="life-summary"></p><button class="wide-secondary" id="clear-life">清除本次生活全部轨迹与统计</button>':''}
     </section>
     <section class="panel-section field-view">
       <div class="section-label"><h2>观察视角</h2><span id="field-unit"></span></div>
@@ -62,6 +63,7 @@ function controls(layer:Metric,o:Options) {
 }
 
 export class LayerPanel {
+  clearActivity?:()=>void
   private root = el('analysis')
   private legend = el('legend')
   private divider = el('divider')
@@ -85,6 +87,8 @@ export class LayerPanel {
       if (d.metric) return select(d.metric as Metric)
       if (d.perspective) return go(d.perspective)
       if (d.zone) return this.focus(d.zone)
+      if(d.source)o.source=d.source as Options['source']
+      if(button.id==='clear-life'&&confirm('清除本次生活的所有日期、行为统计与轨迹？家庭预设和当前生活进度保留。'))this.clearActivity?.() // 确认只删除活动数据。
       if (d.member) {
         o.member = d.member as Options['member']
       }
@@ -161,13 +165,21 @@ export class LayerPanel {
     }
     // 定位图层面板内的漫游按钮，使按钮文字和实际点击行为一致。
     this.root.querySelector('[data-perspective="walk"]')!.textContent = view === 'walk' ? '退出漫游' : '漫游'
-    for (const [key,value] of Object.entries({metric:layer,member:o.member,sky:s.weather,perspective:view,zone:o.focus})) {
+    for (const [key,value] of Object.entries({metric:layer,source:o.source,member:o.member,sky:s.weather,perspective:view,zone:o.focus})) {
       this.root.querySelectorAll<HTMLButtonElement>('[data-'+key+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[key]===value)))
     }
     this.root.querySelectorAll<HTMLButtonElement>('[data-switch]').forEach(b=>{
       b.setAttribute('aria-pressed',String(o[b.dataset.switch as keyof Options]))
       b.disabled = b.dataset.switch==='motion' && o.comparing
     })
+    if(activity){
+      const h=o.source==='family'?undefined:o.logs?.[o.source]
+      el('activity-family').hidden=o.source!=='family'
+      el('clear-life').hidden=!h
+      el('life-summary').textContent=o.source==='family'?'':h?
+        Object.entries(h.actions).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([id,t])=>(actionNames[id]??'活动')+' '+(t/60).toFixed(1)+' 分').join(' · ')||'暂无活动':
+        '在模拟生活中走动或休息后，可在此查看停留时长。' // 按秒数排序展示前六项，用分钟显示。
+    }
     if (!activity) {
       el('compare-field').textContent = o.comparing?'结束对比':'保存当前状态并对比'
       el('compare-field').setAttribute('aria-pressed',String(o.comparing))
@@ -199,8 +211,8 @@ export class LayerPanel {
       if (room.id!==selected) continue
       if (activity) {
         const share = total ? Math.round(100 * d.value / total) : 0
-        const who = o.member === 'all' ? '全家' : family[o.member]
-        el('field-detail').innerHTML = '<b>'+room.name+' · '+d.value+' 秒</b><span>占'+who+'总时长 '+share+'%</span>'
+        const who = o.source!=='family'?'玩家室内':o.member === 'all' ? '全家' : family[o.member]
+        el('field-detail').innerHTML = '<b>'+room.name+' · '+d.value.toFixed(0)+' 秒</b><span>占'+who+'总时长 '+share+'%</span>'
         continue
       }
       const text = '均值 '+d.value.toFixed(precision)+' · 峰值 '+d.peak.toFixed(precision)+' '+unit

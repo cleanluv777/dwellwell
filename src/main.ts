@@ -34,6 +34,7 @@ nav.innerHTML = Object.entries(modes).map(([id, mode]) =>
   '<button type="button" data-mode="' + id + '" aria-pressed="false"><span aria-hidden="true">' + mode.glyph + '</span>' + mode.name + '</button>',
 ).join('')
 // 漫游使用独立占位项，选择入户视点时也能触发视点切换。
+nav.insertAdjacentHTML('beforeend','<button type="button" data-mode="life" aria-pressed="false"><span aria-hidden="true">♙</span>模拟生活</button>') // 在现有导航末尾追加模式。
 viewMenu.innerHTML = '<option value="device" disabled hidden>设备特写</option><option value="walk" disabled hidden>切换视点</option>' +
   Object.entries(views).map(([id, view]) => '<option value="' + id + '">' + view.title + '</option>').join('')
 layerMenu.innerHTML = layerOptions
@@ -290,7 +291,7 @@ function sync() {
   element('pause').setAttribute('aria-pressed', String(state.paused))
   readout('sun-math', `06:00 至 18:00 用正弦曲线模拟太阳升降。当前高度角 ${(sun.elevation * 180 / Math.PI).toFixed(1)}°，日照系数 ${sun.factor.toFixed(3)}，天气系数 ${weather[state.weather].factor}。`)
   readout('power-math', `光伏 = 额定功率 × 日照系数 × 天气系数。当前 ${ratedPower} × ${sun.factor.toFixed(3)} × ${weather[state.weather].factor} ≈ ${result.solar.toFixed(2)} kW。
-用电 = 基础 ${state.baseLoad.toFixed(2)} + 设备 ${result.added.toFixed(2)} kW。设备含照明 ${result.lights.toFixed(3)}、屏幕 ${result.screens.toFixed(2)}、安防 ${result.security.toFixed(2)}、灶台 ${result.stove.toFixed(2)}、水泵 ${result.pump.toFixed(2)} kW。
+用电 = 基础 ${state.baseLoad.toFixed(2)} + 设备 ${result.added.toFixed(2)} kW。设备含照明 ${result.lights.toFixed(3)}、屏幕 ${result.screens.toFixed(2)}、安防 ${result.security.toFixed(2)}、灶台 ${result.stove.toFixed(2)}、水泵 ${result.pump.toFixed(2)}、生活设备 ${result.extra.toFixed(3)} kW。
 用电超出光伏的部分由电网补齐，发电多出的部分计为富余。`)
   readout('water-math', `雨强 × 屋面收集面积 × 回收系数 ÷ 60。当前 ${state.weather === 'rain' ? state.rainfall : 0} × ${collectionArea} × ${collectionEfficiency} ÷ 60 ≈ ${runoff(state).toFixed(1)} L/min。储罐满后溢流，灌溉每分钟消耗 ${irrigationRate} L。`)
   pressed('sun', String(state.time))
@@ -366,6 +367,7 @@ function syncWater() {
 }
 
 function changeMode(mode: Mode, reset = false) {
+  scene.life?.exit()
   if (reset) {
     const defaults = initialState()
     state.paused = false
@@ -508,6 +510,7 @@ function events() {
   document.addEventListener('fullscreenchange', () => readout('fullscreen', document.fullscreenElement ? '退出全屏' : '全屏'))
   // 监听窗口按键事件，先处理漫游暂停，再分派其他快捷键。
   window.addEventListener('keydown', event => {
+    if(scene.life?.active)return scene.life.key(event)
     // 漫游的 Esc 优先于控件过滤，不阻止控件自身关闭下拉列表等默认行为。
     if (currentView === 'walk' && event.code === 'Escape') return scene.releaseMouse()
     if (event.repeat || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
@@ -530,6 +533,14 @@ function events() {
   })
   nav.addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-mode]')
+    if(button?.dataset.mode==='life'){
+      if(scene.life?.active)return
+      changeMode('overview')
+      cleanView(false)
+      scene.beginLife()
+      pressed('mode','life')
+      return
+    }
     if (button) changeMode(button.dataset.mode as Mode)
   })
   element('reset').addEventListener('click', () => changeMode(state.mode, true))
@@ -606,11 +617,17 @@ async function start() {
   renderPanel()
   try {
     scene = new HouseScene(element('scene'), element('room-labels'), {
+      leaveLife:layer=>{
+        changeMode('overview')
+        if(layer==='activity')scene.analysis.options.source='today'
+        if(layer)setLayer(layer)
+      },
       pick: pickDevice,
       navigationChanged: syncNavigation,
       zone: id => analysis?.focus(id),
       fps: value => {
         readout('fps', value + ' FPS')
+        if(scene.life?.active)return
         if (state.irrigating && scene.waterStored() <= 0) {
           state.irrigating = false
           sync()
@@ -621,7 +638,8 @@ async function start() {
       },
     })
     analysis = new LayerPanel(scene.analysis,state,sync,setLayer,setView)
-    await scene.load()
+    await scene.load(state)
+    analysis.clearActivity=()=>scene.life?.clearRecords()
     sync()
     events()
     overlay.hidden = true

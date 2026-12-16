@@ -1,0 +1,58 @@
+body.living { height:100dvh; min-height:0; overflow:hidden; display:flex; flex-direction:column }
+body.living .topbar { flex:none }
+body.living :is(#quick,#panel,footer,.header-actions),body.living .viewport>:not(#scene,#life-hud) { display:none!important }
+body.living main { flex:1; width:100%; min-height:0; height:auto; padding:0; grid-template: minmax(0,1fr) / minmax(0,1fr) !important }
+body.living .viewport { border:0; border-radius:0; height:100%; grid-area:1/1 }
+#life-hud { position:absolute; inset:0; pointer-events:none; color:#fffef4; font-size:13px; font-variant-numeric:tabular-nums; --gap:clamp(12px,2vw,30px); text-shadow:0 1px 2px #0002 }
+#life-hud section,#life-message,#life-alert,#life-prompt,#life-keys { position:absolute; background:#132f29e8; border:1px solid #ffffff29; box-shadow:0 4px 18px #132f2928; border-radius:16px; padding:14px 17px }
+#life-hud button { background:#ffffff15; color:inherit; border:0; border-radius:8px; padding:7px 10px; pointer-events:auto; white-space:nowrap }
+#life-hud button:hover,#life-hud button.chosen { background:#d1efaf; color:#19372c }
+#life-hud header { display:flex; align-items:center; gap:8px }
+#life-hud strong { font-size:15px }
+#life-hud small { margin-left:auto; color:#c9e8a6 }
+.vitals { top:var(--gap); left:var(--gap); width:212px }
+.vitals>div { display:grid; grid-template-columns:32px 1fr 24px; align-items:center; column-gap:8px; margin-top:7px; font-size:12px }
+.vitals i,.vitals em { display:block; height:6px; border-radius:5px; background:#ffffff26 }
+.vitals b { text-align:right; font-weight:500 }
+#life-hud .time { top:var(--gap); right:var(--gap); padding:10px 12px }
+.time header+header { margin-top:8px; justify-content:flex-end }
+.place,.power { bottom:var(--gap); display:grid; gap:5px; font-size:12px }
+.place { left:var(--gap) }
+.power { right:var(--gap); text-align:right }
+.place span:empty { display:none }
+#life-hud .instructions { position:absolute; bottom:var(--gap); left:50%; transform:translateX(-50%); width:max-content; display:grid; justify-items:center; gap:12px }
+#life-hud #life-prompt,#life-keys { position:static; background:#173b30ed; border-radius:30px; padding:11px 20px }
+#life-hud #life-prompt { color:#1d3a2e; background:#e2f6c8; font-weight:700; font-size:15px }
+#life-keys { font-size:12px }
+#life-message,#life-hud #life-alert { left:50%; transform:translateX(-50%); top:var(--gap); max-width:46%; text-align:center; white-space:pre-line; line-height:1.65 }
+#life-hud #life-alert { top:100px; background:#a7422d }
+#life-menu { pointer-events:auto; top:50%; left:50%; transform:translate(-50%,-50%); width:256px; max-height:80%; overflow:auto; display:grid; gap:6px }
+#life-menu strong { margin:3px 3px 9px }
+#life-menu button { text-align:left }
+#life-menu kbd { display:inline-block; width:25px }
+#life-hud.quiet>*:not(#life-menu,#life-message) { display:none }
+@media(max-width:1100px){
+ #life-keys { display:none }
+ #life-hud .instructions { bottom:110px }
+}
+@media(max-width:960px){
+ #mode-nav button { padding-inline:5px }
+ #mode-nav button span { display:none }
+}
+@media(max-width:700px){
+ #mode-nav button { padding-inline:3px; font-size:12px }
+ #life-hud { --gap:8px; font-size:11px }
+ #life-hud section { padding:9px }
+ #life-hud .time { padding:6px }
+ #life-hud button { padding:6px 5px }
+ #life-hud header { gap:4px }
+ #life-hud strong { font-size:12px }
+ .vitals { width:39% }
+ .vitals svg { display:none }
+ .vitals>div { font-size:10px; grid-template-columns:22px 1fr 18px; gap:3px; margin-top:4px }
+ .place,.power { text-align:center; left:50%; right:auto; transform:translateX(-50%); width:max-content; font-size:11px; gap:2px }
+ .place { bottom:68px }
+ #life-hud .instructions { bottom:145px }
+ #life-message,#life-hud #life-alert { top:130px; max-width:90%; width:max-content }
+ #life-hud #life-alert { top:185px }
+}
