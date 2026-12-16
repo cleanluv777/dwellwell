@@ -1,11 +1,11 @@
 import { activeAlert, alarmAction, applyPreset, energy, incidents, setRoomMode, settings, type SmartRoom, type State } from '../simulation.ts'
 import { labels, poolExit, sites, type Site } from './interaction.ts'
-import { angle, clamp, distance, mix, route, type Blocked, type Point } from './navigation.ts'
+import { angle, clamp, distance, mix, poolBlocked, route, swimRoute, type Blocked, type Point } from './navigation.ts'
 import { advance, incident, type Player } from './model.ts'
 
 export const smooth=(x:number)=>{const t=clamp(x,0,1);return t*t*(3-2*t)}
 const duration:Record<string,number>={PickUp:2.3,Cook:9,Eat:12,WashFood:4,WashHands:4,Shower:10,FillCan:7,WaterPlants:8,takeBook:1.6,returnBook:1.6,can:1.6,drop:1.6,Daily:2,Night:2,Swimwear:2}
-const persistent=['SitIdle','WatchTV','LeanBack','ReadBook','UseComputer','Sleep','Dawn']
+export const persistent=['SitIdle','WatchTV','LeanBack','ReadBook','UseComputer','Sleep','Dawn']
 export class Job {
   site:Site
   action:string
@@ -27,7 +27,9 @@ export class Job {
   get name(){return this.action==='Dawn'?'Sleep':this.action}
   get time(){return this.bed?2.5:this.swimming?2.45:this.seated?1:.01}
   get length(){return persistent.includes(this.action)?Infinity:duration[this.action]??1.12} // 持续行为由用户结束。
-  get at(){
+  position(player:Point){
+    // 寻路时只读取实际位移。到达准备点后再沿坐卧或上下水的动作曲线移动。
+    if(this.phase==='approach'||this.phase==='align')return player
     const q=this.site
     let t=smooth(this.progress)
     if(this.bed){
@@ -49,7 +51,7 @@ export class Behavior {
       this.toast('请先归还手中物品或完成用餐')
       return
     }
-    const path=route(p,site,p.swimming?()=>false:blocked)
+    const path=p.swimming?swimRoute(p,site):route(p,site,blocked)
     if(!path)return this.toast('前方受阻，请绕到家具正面')
     const j=this.job=new Job(site,action)
     j.path=path
@@ -150,7 +152,7 @@ export class Behavior {
       const target=j.path[0],d=distance(p,target)
       const t=d===0?1:clamp(dt*1.28/d,0,1)
       const x=mix(p.x,target.x,t),z=mix(p.z,target.z,t)
-      if(!p.swimming&&test(x,z)){this.job=undefined;return this.toast('通道被占用')}
+      if(p.swimming?poolBlocked(x,z):test(x,z)){this.job=undefined;return this.toast('通道被占用')}
       if(d>.02)p.yaw+=angle(p.yaw,Math.atan2(x-p.x,z-p.z))*clamp(dt*10,0,1) // 沿自动路线转身。
       p.x=x;p.z=z
       if(t===1)j.path.shift() // 移除已抵达的路径点。

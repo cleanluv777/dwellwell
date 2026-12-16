@@ -12,15 +12,20 @@ export async function launch(){
   }]})
   await server.listen() // 监听随机可用端口。
   const browser=await chromium.launch({channel:'msedge',args:['--enable-unsafe-swiftshader']}) // Edge 无头浏览器支持软件 WebGL。
-  const page=await browser.newPage({viewport:{width:1280,height:720}}) // 初始桌面视口。
-  page.setDefaultTimeout(120000) // 允许低内存环境首次编译着色器和冷启动。
-  const errors=[]
-  page.on('pageerror',e=>{errors.push(e.message);console.error(e)}) // 收集页面异常。
-  page.on('console',m=>{if(m.type()==='error')console.error(m.text())}) // 输出渲染错误。
+  const openPage=async()=>{
+    const context=await browser.newContext({viewport:{width:1280,height:720}}) // 各用例独立存档，可在同一上下文中切换标签页。
+    const page=await context.newPage() // 创建当前用例的游戏页面。
+    page.setDefaultTimeout(120000) // 允许低内存环境首次编译着色器和冷启动。
+    const errors=[]
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e)}) // 收集页面异常。
+    page.on('console',m=>{if(m.type()==='error')console.error(m.text())}) // 输出渲染错误。
+    await page.goto(server.resolvedUrls.local[0]) // 打开测试站点。
+    await page.waitForSelector('html[data-ready=true]') // 等待住宅加载。
+    return {page,errors}
+  }
   const close=async()=>{await browser.close();await server.close()} // 结束独立浏览器及服务器。
-  await page.goto(server.resolvedUrls.local[0]) // 打开测试站点。
-  await page.waitForSelector('html[data-ready=true]') // 等待住宅加载。
-  return {page,errors,close}
+  try{return {...await openPage(),openPage,close}}
+  catch(error){await close();throw error}
 }
 
 if(process.argv[1].endsWith('life-capture.mjs')){

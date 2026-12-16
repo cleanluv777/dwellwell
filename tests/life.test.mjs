@@ -133,3 +133,88 @@ test('存档字段迁移及损坏拒绝',()=>{
   p.tank=-1
   assert.throws(()=>restore({player:p,house:s})) // 非法储水量必须拒绝。
 })
+
+test('自动返岸按 60 Hz 绕过台阶，低体力远游可中断并继续，上岸恢复衣物',()=>{
+  for(const [x,z,cancel] of [[-6.68,7,false],[-3.23,7.02,true]]){
+    const {p,s,b}=setup()
+    Object.assign(p,{x,z,swimming:true,beforePool:'Night',outfit:'Swimwear'}) // 从两个水中起点出发。
+    if(cancel)p.needs[0]=8
+    const start=()=>{
+      eq(candidates(p,s,0,hit),[poolExit])
+      b.start(p,poolExit,'ExitPool',hit)
+      eq(b.job?.phase,'approach')
+    }
+    start()
+    let violations=0,steps=0
+    while(b.job?.phase==='approach'&&steps++<600){
+      const a={x:p.x,z:p.z}
+      b.tick(p,s,1/60,hit)
+      // 独立按水域几何验收，每帧细分十段，覆盖拐角切线。
+      for(let i=1;i<=10;i++){
+        const u=a.x+(p.x-a.x)*i/10,v=a.z+(p.z-a.z)*i/10
+        if(u< -7.72||u> -3.21||v<6.99||v>8.45||u< -6.69&&v<7.72){violations++;break}
+      }
+      if(cancel&&steps===20){
+        b.stop(p,s);eq(b.job,undefined);ok(p.swimming);eq(p.outfit,'Swimwear')
+        start()
+      }
+    }
+    eq(violations,0);eq(b.job?.phase,'align');close(distance(p,poolExit),0)
+    for(let i=0;i<240&&b.job;i++)b.tick(p,s,1/60,hit)
+    ok(!p.swimming);eq(p.outfit,'Night');close(distance(p,poolExit.end),0)
+  }
+})
+
+test('家庭预设、尚未载入、空记录和跨日的玩家热力各自独立',()=>{
+  const {p,s}=setup(),o=layerDefaults()
+  const field=(source,room=rooms[0])=>roomField(room,'activity',scenario(s,{...o,source},1))
+  eq(field('family').total,404)
+  for(const source of ['today','all'])for(const room of rooms){
+    eq(field(source,room).total,0);eq(field(source,room).sample(0,2),0)
+  }
+  o.logs=p
+  eq(field('today').total,0)
+  p.x=0;p.z=2;p.minute=1439;advance(p,s,3,'Idle')
+  eq(field('today').total,120);eq(field('all').total,180);eq(field('family').total,404)
+})
+
+test('损坏的队列、累计值、轨迹、设备及持续动作均在应用前拒绝',()=>{
+  const bad=[
+    p=>p.pending=null,p=>p.kwh='oops',p=>p.pending=['bad'],p=>p.grid=Infinity,p=>p.solar=-1,
+    p=>p.all.trail=[null],p=>p.today.actions.Walk='x',p=>p.today.cells.a={x:0,z:0,seconds:1},
+    p=>p.rest={id:'desk',action:'Sleep',elapsed:1,wake:0},p=>p.rest={id:'bed',action:'Sleep',elapsed:NaN,wake:0},
+    (p,s)=>s.appliances.cooling='yes',(p,s)=>s.lights={living:{}},(p,s)=>s.climate={bath:[0,null,1]},
+    (p,s)=>s.roomModes=null,(p,s)=>s.alert='bogus',p=>p.beforePool='bad',p=>p.needs=null
+  ]
+  const accepted=[]
+  for(const change of bad){
+    const {p,s}=setup();change(p,s)
+    try{restore({player:p,house:s})}catch{continue}
+    accepted.push(String(change)) // 列出通过校验的异常变体，便于定位。
+  }
+  eq(accepted,[])
+})
+
+test('旧版存档补齐可选统计，保留已有数值和有效持续动作',()=>{
+  const {p,s,act}=setup()
+  act('desk','UseComputer',3)
+  p.version=1;delete p.kwh;delete p.pending;delete p.all
+  const {player}=restore({player:p,house:s})
+  eq(player.version,2);eq(player.kwh,0);eq(player.pending,[]);eq(player.all.trail,[])
+  eq(player.rest.action,'UseComputer');eq(player.today,p.today)
+  advance(player,s,1,'UseComputer');ok(player.kwh>0)
+})
+
+test('二次返修 残缺旧版存档在迁移前按必需字段拒绝',()=>{
+  const {p,s}=setup()
+  for(const player of [{version:1},{version:1,day:1,minute:480}]){
+    assert.throws(()=>restore({player,house:s})) // 缺失行走、属性等核心字段不得由默认值补齐。
+  }
+  const missing={...p,version:1};delete missing.tank
+  assert.throws(()=>restore({player:missing,house:s})) // 核心数值字段缺失或类型不符同样拒绝。
+  assert.throws(()=>restore({player:{...p,version:1,pending:null},house:s})) // 显式异常值不能借迁移绕过校验。
+  const valid={...p,version:1};delete valid.kwh;delete valid.pending;delete valid.all
+  const {player}=restore({player:valid,house:s})
+  eq([player.version,player.kwh,player.pending,player.all.trail],[2,0,[],[]])
+  eq(player.today,p.today)
+})

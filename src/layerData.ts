@@ -39,7 +39,7 @@ export function roomStops(id: string, member: Options['member']) {
 
 export function scenario(s: State, options: Options, sun: number) {
   return {
-    activity:options.source==='family'?undefined:options.logs?.[options.source],
+    source:options.source,activity:options.source==='family'?undefined:options.logs?.[options.source],
     climate:s.climate?structuredClone(s.climate):undefined, // 给基准对比保存各房间环境偏移的独立快照。
     sun, time: s.time, sky: s.weather, rain: s.weather === 'rain' ? s.rainfall / 14 : 0,
     smoke: s.incident === 'smoke' && s.alert === 'pending',
@@ -60,7 +60,8 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
   const south = lounge || kitchen
   if (layer === 'activity') {
     // 按房间过滤生活网格，家庭预设仍按成员读取。
-    const stops=s.activity?Object.values(s.activity.cells).filter(v=>v.room===id):roomStops(id,s.member)
+    const stops=s.source==='family'?roomStops(id,s.member):
+      s.activity?Object.values(s.activity.cells).filter(v=>v.room===id):[] // 按房间筛选玩家记录，未加载时保持为空。
     for (const p of stops) {
       total += p.seconds
       sources.push([p.x,p.z,p.seconds,.68,.68])

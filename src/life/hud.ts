@@ -1,6 +1,7 @@
 import { activeAlert, energy, formatTime, incidents, rooms, weather, type State } from '../simulation.ts'
 import { environment, space, type Player } from './model.ts'
 import { labels } from './interaction.ts'
+import type { Point } from './navigation.ts'
 import './life.css'
 
 const el=(id:string)=>document.getElementById('life-'+id)! // 按前缀定位生活界面元素。
@@ -24,7 +25,7 @@ export class Hud {
     <div class="instructions"><button data-l="interact" id="life-prompt"></button>
     <span id="life-keys">WASD 移动　Shift 跑步　E 交互　Tab 切换　Esc 菜单</span></div>
     <div id="life-message" role="status" hidden></div>
-    <button data-l="alarm" id="life-alert" hidden></button>
+    <button data-l="resolveAlert" id="life-alert" hidden></button>
     <section id="life-menu" hidden></section>` // 按属性数组生成进度条并拼接固定模板。
     this.root.onclick=e=>{
       const id=(e.target as HTMLElement).closest<HTMLElement>('[data-l]')?.dataset.l // 查找实际按钮。
@@ -49,8 +50,11 @@ export class Hud {
     el('menu').querySelectorAll('button').forEach((b,i)=>b.classList.toggle('chosen',i===this.index)) // 仅高亮当前方向键选项。
   }
   close(){this.menu=[];el('menu').hidden=true}
-  draw(p:Player,s:State,action:string,prompt:string,nav:string){
-    const id=space(p),[temp,rh,dust]=environment(s,id),e=energy(s)
+  sync(p:Player,s:State){
+    row('sky',weather[s.weather].label);row('rate',p.rate+'×');row('toggle',s.paused?'继续':'暂停')
+  }
+  draw(p:Player,s:State,action:string,prompt:string,nav:string,position:Point){
+    const id=space(position),[temp,rh,dust]=environment(s,id),e=energy(s)
     const f=(x:number,n=0)=>x.toFixed(n) // 统一以 n 位小数展示环境和能源数据。
     for(const [i,n] of p.needs.entries()){ // 遍历五项当前值。
       const bar=el('bar'+i)
@@ -59,7 +63,7 @@ export class Hud {
     }
     row('doing',labels[action]??'互动')
     row('clock','第 '+p.day+' 天  '+formatTime(Math.floor(p.minute)/60)) // 取完整游戏分钟，避免提前显示次日。
-    row('sky',weather[s.weather].label);row('rate',p.rate+'×');row('toggle',s.paused?'继续':'暂停')
+    this.sync(p,s)
     row('room',rooms.find(r=>r.id===id)?.name??(id==='pool'?'泳池':id==='garage'?'车库':'庭院')) // 按房间标识取中文名称。
     row('env',f(temp,1)+' °C　湿度 '+f(rh)+'%　PM2.5 '+f(dust)+' µg/m³')
     row('items',(p.book?'随身书籍　':'')+(p.holding?'水壶 '+f(p.can,1)+' L　':'')+({raw:'新鲜食材',clean:'洗净的食材',meal:'餐盘 · '+f(p.portion*100)+'%',empty:''})[p.food])

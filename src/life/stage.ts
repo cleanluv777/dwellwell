@@ -1,7 +1,7 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PointLight, RingGeometry, SphereGeometry } from 'three'
 import { type Actor, node, vec } from './character'
 import { smooth, type Job } from './behavior'
-import { clamp, ground, mix } from './navigation'
+import { clamp, ground, mix, type Point } from './navigation'
 import type { Player } from './model'
 
 const pi=Math.PI
@@ -50,14 +50,13 @@ export class Stage {
     this.actor.cachePose()
     this.actor.current=''
   }
-  draw(p:Player,j:Job|undefined,dt:number,speed:number,react:number,hour:number){
+  draw(p:Player,j:Job|undefined,dt:number,speed:number,react:number,hour:number,pos:Point){
     const a=this.actor,r=a.root,n=a.bones,h=this.home
     this.clock+=dt
     const time=this.clock,wave=Math.sin(time*5) // 平滑动作周期。
     const q=j?.site,k=j?.name??'',phase=j?.phase,perform=phase==='perform',e=j?.elapsed??0
     const t=j?.progress??0,v=smooth(t),seat=j?.seated?v:0
     const lie=j?.bed?smooth((t-.4)/.6):0
-    const pos=j?.at??p
     const floor=ground(p.x,p.z)
     const pool=j?.swimming?(p.swimming?1-v:v):p.swimming?1:0
     const swimming=p.swimming&&(!j||j.phase==='approach'||j.phase==='align')

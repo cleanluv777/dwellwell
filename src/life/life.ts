@@ -7,7 +7,7 @@ import { Hud } from './hud'
 import { Behavior } from './behavior'
 import { candidates, choices, labels, poolExit, type Site } from './interaction'
 import { advance, fresh, history, newDevices } from './model'
-import { blocked, clamp, distance, entryLeaf, extras, input, intersects, Motion, openDoors, panelStand, radius, spawn, type Rect } from './navigation'
+import { blocked, clamp, distance, entryLeaf, extras, input, intersects, Motion, openDoors, panelStand, poolBlocked, radius, spawn, type Rect } from './navigation'
 import { openSave, restore, transfer } from './storage'
 
 type Host={
@@ -29,6 +29,9 @@ export class Life {
   target?:Site
   private session=0
   private first=true
+  private interrupted=false
+  private protectSave=false
+  private original?:unknown
   private saved=0
   private ui=0
   private update=0
@@ -46,18 +49,27 @@ export class Life {
     this.camera.install(h.house)
     this.boxes=h.boxes.concat(extras) // 保留原始碰撞顺序并补足家具和花坛。
     this.walls=h.boxes.slice(1,28).filter((_,i)=>i!==5).concat(openDoors,[panelStand]) // 选取墙体，排除车辆与泳池。
-    window.addEventListener('pagehide',()=>this.save()) // 离开页面前提交当前稳定快照。
+    window.addEventListener('pagehide',()=>{if(!this.state.paused)this.save()}) // 失焦暂停已提交快照，直接离页时补存。
+  }
+  backgrounded(){
+    // 只记录本次进入尚未就绪时的后台事件，退出或重入时在 enter 中清空。
+    if(this.active&&!this.ready)this.interrupted=true
   }
   async enter(){
     if(this.active)return
     const id=++this.session,h=this.h,s=this.state
-    this.active=true;this.ready=false;this.pauseBefore=s.paused;s.paused=true
+    this.active=true;this.ready=false;this.interrupted=false;this.pauseBefore=s.paused;s.paused=true
     this.hud.root.hidden=false
     document.body.classList.add('living') // 收拢原有面板。
     this.hud.toast('正在载入住户和生活道具…',90)
     try{
-      this.loading??=loadActor()
-      const actor=await this.loading
+      const loading=this.loading??=loadActor()
+      let actor
+      try{actor=await loading}catch(error){
+        // 即使本次进入已取消，也要释放失败的共享加载，后续重试或重入才能重新请求资源。
+        if(this.loading===loading)this.loading=undefined
+        throw error
+      }
       if(this.session!==id)return
       if(!this.stage){
         this.stage=new Stage(actor,h.house,h.stool)
@@ -70,14 +82,20 @@ export class Life {
           await openSave()
           const raw=await transfer()
           if(this.session!==id)return
-          if(raw){
+          if(raw!==undefined){
+            this.original=raw
             const data=restore(raw)
             const keep=activeAlert(s)?{incident:s.incident,alert:s.alert}:{}
             Object.assign(s,data.house,keep) // 已有未解除事件优先。
             this.p=data.player
+            this.original=undefined
             alert='已继续上次生活'
           }
-        }catch{alert='存档不可用，使用当前内存进度'}
+        }catch{
+          if(this.session!==id)return
+          this.protectSave=true
+          alert=this.original!==undefined?'存档损坏，已保留原档。手动保存后将备份原档并启用自动保存。':'存档读取失败，已暂停自动保存。'
+        }
         if(this.session!==id)return
         this.first=false
       }
@@ -93,7 +111,12 @@ export class Life {
       this.stage.world.visible=true
       this.hud.close();this.hud.toast(alert||'点击画面锁定鼠标 · 靠近目标按 E',4)
       this.ready=true;this.ui=this.update=this.saved=0
-      h.focus();this.refresh()
+      if(this.interrupted){
+        this.interrupted=false
+        h.keys.clear() // 后台期间按下的移动键不得在恢复后生效。
+        this.pause(true,false) // 保持暂停并显示继续入口，不抢回焦点。
+      }else h.focus()
+      this.refresh()
     }catch(error){
       if(this.session!==id)return
       this.loading=undefined
@@ -104,12 +127,16 @@ export class Life {
   clearRecords(){
     this.p.all=history();this.p.today=history()
     this.h.records(this.p)
-    transfer({player:this.p,house:this.state}).catch(()=>this.hud.toast('清除记录保存失败')) // 更新当前槽中的活动数据。
+    if(!this.protectSave)transfer({player:this.p,house:this.state}).catch(()=>this.hud.toast('清除记录保存失败')) // 保护原档时仅清除内存记录。
   }
   exit(){
     if(!this.active)return
-    if(this.ready){this.save();this.h.records(this.p)}
-    this.session++;this.active=this.ready=false
+    if(this.ready){
+      // 在住宅接管计时之前交接最后一帧，避免使用上次界面刷新时的水量。
+      this.h.water(this.p.tank)
+      this.save();this.h.records(this.p)
+    }
+    this.session++;this.active=this.ready=false;this.interrupted=false
     this.h.release();this.motion.stop();this.h.outline()
     this.camera.clear()
     this.stage?.reset()
@@ -120,17 +147,23 @@ export class Life {
     this.target=undefined;this.selected=''
   }
   save(manual=false){
-    if(!this.ready)return
+    if(!this.ready||this.protectSave&&!manual)return
     this.saved=0
-    transfer({player:this.p,house:this.state}).then(()=>{if(manual)this.hud.toast('进度已保存')},()=>this.hud.toast('保存失败，请检查浏览器存储空间')) // 事务完成后显示结果。
+    transfer({player:this.p,house:this.state},this.original).then(()=>{ // 事务提交后才解除保护。
+      if(manual){
+        this.protectSave=false;this.original=undefined
+        this.hud.toast('进度已保存')
+      }
+    },()=>this.hud.toast('保存失败，请检查浏览器存储空间'))
   }
-  pause(paused=true){
+  pause(paused=true,release=true){
     if(!this.ready)return
     this.state.paused=paused
-    this.motion.stop()
+    this.motion.stop();this.hud.sync(this.p,this.state)
     if(paused){
       this.hud.show('生活暂停',['resume','save','reset','activity','temperature','new','exit'],menu)
-      this.h.release();this.save()
+      if(release)this.h.release()
+      this.save()
     }else this.close()
   }
   private close(){
@@ -139,6 +172,7 @@ export class Life {
   private refresh(){
     this.h.water(this.p.tank)
     this.h.apply()
+    this.hud.sync(this.p,this.state) // 暂停中修改设置也要立即刷新天气和倍率标签。
     this.update=.18
   }
   private hit=(x:number,z:number)=>blocked(this.boxes,x,z,this.state.garageClosed||this.h.garage()>.18,radius)||intersects(x,z,this.leaf,radius)
@@ -198,10 +232,11 @@ export class Life {
       case 'temperature':case 'activity':return this.h.leave(id)
       case 'sky':{
         const skies=Object.keys(weather) as Weather[] // 依次遍历四种天气。
-        s.weather=skies[(skies.indexOf(s.weather)+1)%skies.length];this.refresh();break // 找到当前天气的后一项。
+        s.weather=skies[(skies.indexOf(s.weather)+1)%skies.length] // 找到当前天气的后一项。
+        this.refresh();this.save();break
       }
-      case 'rate':p.rate=({1:2,2:5,5:10,10:1} as Record<number,number>)[p.rate];break
-      case 'alarm':if(!s.paused)this.behavior.resolve(p,s);break
+      case 'rate':p.rate=({1:2,2:5,5:10,10:1} as Record<number,number>)[p.rate];this.refresh();this.save();break
+      case 'resolveAlert':if(!s.paused)this.behavior.resolve(p,s);break
       case 'interact':if(!this.hud.menu.length)this.interact();break
       default:this.close();this.execute(id)
     }
@@ -237,7 +272,7 @@ export class Life {
       return
     }
     if(key==='KeyH')ui.root.classList.toggle('quiet') // 切换净屏。
-    if(key==='KeyF')this.click('alarm')
+    if(key==='KeyF')this.click('resolveAlert')
     if(key==='KeyE')this.interact()
     if(key==='Tab'&&!this.behavior.job&&this.list.length){
       this.target=this.list[(this.list.indexOf(this.target!)+1)%this.list.length] // 循环切换当前候选。
@@ -257,8 +292,7 @@ export class Life {
     const running=p.needs[0]>8&&(h.keys.has('ShiftLeft')||h.keys.has('ShiftRight')) // 任一 Shift 按住且体力足够。
     if(!b.job&&!this.hud.menu.length){
       const targetSpeed = p.swimming ? .9 : running ? 3.2 : 1.7 // 米/秒。步行动画按实际速度调整播放速率。
-      this.motion.move(p,dir,targetSpeed,dt,p.swimming?
-        (x,z)=>x< -7.72||x> -3.21||z<6.99||z>8.45||x< -6.69&&z<7.72:this.hit)
+      this.motion.move(p,dir,targetSpeed,dt,p.swimming?poolBlocked:this.hit)
     }
     const wasSwimming=p.swimming
     const old=b.job?.phase
@@ -273,13 +307,14 @@ export class Life {
     const moving=speed>.08
     const action=j?.phase==='perform'&&j.fired?j.name:p.swimming?(moving?'Swim':'SwimIdle'):moving?(speed>1.82?'Run':'Walk'):'Idle'
     const wet=s.irrigating
-    if(!(j?.action==='Dawn'&&j.elapsed>1))advance(p,s,dt*p.rate,action,j?.at)
+    const position=j?.position(p)??p
+    if(!(j?.action==='Dawn'&&j.elapsed>1))advance(p,s,dt*p.rate,action,position)
     if(wet&&!s.irrigating)this.hud.toast('雨水储罐已空，灌溉停止')
-    this.stage.draw(p,j,dt,speed,b.reaction,s.time)
+    this.stage.draw(p,j,dt,speed,b.reaction,s.time,position)
     this.leaf=entryLeaf(this.stage.entry)
     this.camera.update(h.camera,this.stage.focus,dt,this.walls,this.boxes,this.leaf,p.swimming)
     this.update-=dt;this.ui-=dt;this.saved+=dt
-    if(this.saved>12)this.save()
+    if(!this.protectSave&&this.saved>12)this.save()
     if(this.update<=0)this.refresh()
     if(this.ui<=0){
       this.ui=.09
@@ -287,7 +322,7 @@ export class Life {
       const obj=this.target
       h.outline(!j&&obj?h.house.getObjectByName(obj.node):undefined) // 复用设备轮廓边线。
       const prompt=j?'E　'+(j.phase==='perform'?'结束':'取消')+labels[j.action]+(j.phase==='perform'&&j.site.actions.includes('WatchTV')?' · 1 休息  2 电视  3 阅读':''):obj?'E　'+obj.name+' · '+labels[choices(obj,p,s)[0]]+(this.list.length>1?'　Tab 切换':''):p.swimming?'游向西北侧台阶上岸':p.needs[1]<25?'饥饿 · 去厨房准备食物':p.needs[2]<30?'清洁度偏低 · 去洗漱':''
-      this.hud.draw(p,s,action,prompt,h.nav())
+      this.hud.draw(p,s,action,prompt,h.nav(),position)
     }
   }
 }

@@ -1,20 +1,83 @@
-import { home, incidents, weather, type State } from '../simulation.ts'
-import { fresh, outfitNames, type Player } from './model.ts'
+import { alerts, home, incidents, layers, modes, presets, rooms, smartRooms, weather, type State } from '../simulation.ts'
+import { history, newDevices, outfitNames, type History, type Player, type Sample } from './model.ts'
+import { labels, sites } from './interaction.ts'
+import { persistent } from './behavior.ts'
+import { poolBlocked } from './navigation.ts'
 
 export type Save={player:Player,house:State}
-export function restore(raw:Save):Save{
-  const {player:p,house:s}=raw
-  const finite=(v:number)=>Number.isFinite(v) // 排除 NaN、无穷与非数值。
-  if(!p||!s||![1,2].includes(p.version)||!Object.hasOwn(weather,s.weather)||!Object.hasOwn(incidents,s.incident)
-    ||!Object.hasOwn(outfitNames,p.outfit)||![s.roomModes.living,s.roomModes.study,s.roomModes.primary].every(k=>Object.hasOwn(home,k))
-    ||p.minute<0||p.minute>=1440||p.day<1||p.tank<0||p.tank>500||p.can<0||p.can>5||![1,2,5,10].includes(p.rate)
-    ||p.needs.length!==5||!p.needs.every(x=>x>=0&&x<=100)
-    ||![p.x,p.z,p.yaw,p.minute,p.day,p.tank,p.can,...p.needs,s.baseLoad].every(finite))throw new Error('生活记录损坏') // 校验版本、枚举键和数值域。
-  const player={...fresh(),...p,version:2} // v1 缺少的统计字段从默认值迁移。
-  for(const h of [player.today,player.all]){
-    if(!Array.isArray(h.trail)||!h.actions||!h.cells||!Object.values(h.cells).every(c=>finite(c.seconds)&&finite(c.x)&&finite(c.z)))throw new Error('活动数据损坏') // 拒绝损坏的格点或路径。
+const record=(v:unknown)=>!!v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype // 只接收普通对象。
+const key=(table:object,v:unknown)=>typeof v==='string'&&Object.hasOwn(table,v) // 只允许表中自有的字符串键。
+const finite=(v:number)=>Number.isFinite(v) // 排除非数值和非有限值。
+const range=(v:number,min=0,max=Infinity)=>finite(v)&&v>=min&&v<=max
+const minute=(v:number)=>range(v)&&v<1440
+const day=(v:number)=>Number.isSafeInteger(v)&&v>=1 // 天数必须是正的安全整数。
+const flag=(v:unknown)=>typeof v==='boolean'
+const entries=Object.entries // 逐项校验动态字典的键和值。
+const roomIds=rooms.map(r=>r.id) // 从住宅配置读取合法房间名。
+function validSample(v:Sample){
+  return record(v)&&finite(v.x)&&finite(v.z)&&range(v.seconds)&&day(v.day)&&minute(v.minute)
+    &&(roomIds.includes(v.room)||['yard','garage','pool'].includes(v.room))&&key(labels,v.action) // 室内及室外区域。
+}
+function validHistory(h:History){
+  return record(h)&&record(h.actions)&&record(h.cells)&&Array.isArray(h.trail)&&h.trail.length<=512 // 限制轨迹缓冲区长度。
+    &&entries(h.actions).every(([id,t])=>key(labels,id)&&range(t)) // 行为累计秒数。
+    &&entries(h.cells).every(([,v])=>validSample(v))&&[...h.trail].every(validSample) // 展开稀疏数组以检查空洞。
+}
+function validPlayer(p:Player,legacy=false){
+  const r=p.rest
+  if(r!==null){
+    if(!record(r)||p.swimming||!range(r.elapsed)||!range(r.wake)||!persistent.includes(r.action))return false // 可恢复的持续动作。
+    if(!sites.some(q=>q.id===r.id&&q.actions.includes(r.action)))return false // 动作与家具必须匹配。
   }
-  return {player,house:s}
+  // 旧版只允许缺少后来加入的三项统计；字段存在时仍按当前规则校验，显式异常值不补默认值。
+  const stats=legacy
+    ?(!Object.hasOwn(p,'kwh')||range(p.kwh))
+      &&(!Object.hasOwn(p,'pending')||Array.isArray(p.pending)&&p.pending.length<=4&&[...p.pending].every(id=>key(incidents,id)))
+      &&(!Object.hasOwn(p,'all')||validHistory(p.all))
+    :range(p.kwh)&&Array.isArray(p.pending)&&p.pending.length<=4&&[...p.pending].every(id=>key(incidents,id))&&validHistory(p.all)
+  return range(p.x,-11.35,11.35)&&range(p.z,-5.36,9.93)&&finite(p.yaw)&&(!p.swimming||!poolBlocked(p.x,p.z))
+    &&minute(p.minute)&&day(p.day)&&[1,2,5,10].includes(p.rate) // 支持的模拟倍率。
+    &&range(p.tank,0,500)&&range(p.can,0,5)&&range(p.soil,0,100)&&range(p.portion,0,1)
+    &&range(p.setpoint,17,28)&&range(p.exposure,0,45)
+    &&[p.grid,p.solar,p.irrigated,p.water,p.poured].every(v=>range(v)) // 其余累计量始终必填且非负。
+    &&stats
+    &&[p.book,p.holding,p.entry,p.swimming].every(flag) // 道具和移动状态。
+    &&key(outfitNames,p.outfit)&&key(outfitNames,p.beforePool)&&['empty','raw','clean','meal'].includes(p.food) // 服装与食材枚举。
+    &&Array.isArray(p.needs)&&p.needs.length===5&&[...p.needs].every(v=>range(v,0,100)) // 五项属性。
+    &&validHistory(p.today)
+}
+function validHouse(s:State){
+  const {roomModes,appliances,bedside,lights,climate}=s
+  if(!record(roomModes)||entries(roomModes).length!==3||
+    !entries(roomModes).every(([id,mode])=>key(smartRooms,id)&&key(home,mode)))return false // 三个房间的模式。
+  if(appliances!==undefined&&(!record(appliances)||
+    !entries(newDevices()).every(([id])=>flag(appliances[id as keyof typeof appliances]))))return false // 核对全部设备开关。
+  if(bedside!==undefined&&(!record(bedside)||!flag(bedside.primary)||!flag(bedside.study)))return false
+  if(lights!==undefined&&(!record(lights)||!entries(lights).every(([id,l])=> // 逐室检查亮度、色温和开帘比例。
+    key(smartRooms,id)&&record(l)&&range(l.brightness,0,100)&&range(l.kelvin,1,10000)&&range(l.curtain,0,100))))return false
+  if(climate!==undefined&&(!record(climate)||!entries(climate).every(([id,d])=> // 温湿度及颗粒物偏移可以为负。
+    roomIds.includes(id)&&Array.isArray(d)&&d.length===3&&[...d].every(finite))))return false
+  return key(modes,s.mode)&&key(layers,s.layer)&&key(weather,s.weather)&&key(incidents,s.incident)
+    &&key(alerts,s.alert)&&key(smartRooms,s.smartRoom)&&(s.preset===null||key(presets,s.preset))
+    &&range(s.time,0,24)&&range(s.rainfall)&&range(s.baseLoad)
+    &&[s.irrigating,s.garageClosed,s.armed,s.paused,s.cutaway].every(flag) // 住宅布尔开关。
+    &&(s.selected===null||typeof s.selected==='string')
+}
+export function restore(raw:Save):Save{
+  if(!record(raw)||!record(raw.player)||!record(raw.house))throw new Error('生活记录损坏') // 先验证快照外层。
+  const {player,house}=raw
+  if(player.version===1){
+    // 先按旧版必需字段校验，仅补齐有依据的三项后续统计，再执行当前版本的完整校验。
+    if(!validPlayer(player,true))throw new Error('生活记录损坏')
+    const p={...player,version:2}
+    if(!Object.hasOwn(p,'kwh'))p.kwh=0
+    if(!Object.hasOwn(p,'pending'))p.pending=[]
+    if(!Object.hasOwn(p,'all'))p.all=history()
+    if(!validPlayer(p)||!validHouse(house))throw new Error('生活记录损坏') // 两部分全部通过后才允许应用。
+    return {player:p,house}
+  }
+  if(player.version!==2||!validPlayer(player)||!validHouse(house))throw new Error('生活记录损坏')
+  return {player,house}
 }
 let db:IDBDatabase|undefined
 export async function openSave(){
@@ -26,11 +89,12 @@ export async function openSave(){
     r.onerror=r.onblocked=()=>reject(new Error('浏览器存储不可用')) // 允许改用内存继续。
   })
 }
-export function transfer(value?:Save|null){
+export function transfer(value?:Save|null,backup?:unknown){
   return new Promise<Save|undefined>((resolve,reject)=>{ // 在事务提交后才提示保存成功。
     if(!db)return reject(new Error('存储不可用'))
     const tx=db.transaction('life',value===undefined?'readonly':'readwrite') // 查询使用只读，替换与清除使用读写事务。
     const store=tx.objectStore('life') // 获取本事务内的存档表。
+    if(value&&backup!==undefined)store.put(backup,'recovery') // 用户首次手动保存时，在同一事务中保留损坏的原档。
     const req=value===undefined?store.get('current'):value?store.put(value,'current'):store.delete('current') // 按固定槽名查询、原子替换或删除。
     tx.oncomplete=()=>resolve(value===undefined?req.result:undefined)
     tx.onabort=tx.onerror=()=>reject(tx.error)

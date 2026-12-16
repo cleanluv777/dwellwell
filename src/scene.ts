@@ -637,17 +637,22 @@ export class HouseScene {
     this.hooks.navigationChanged()
   }
 
-  private pauseWalk() {
+  private pauseWalk(background=false) {
+    // 加载期间的失焦或隐藏需要记入本次进入，等初始化完成后仍保持暂停。
+    if(background&&this.life?.active)this.life.backgrounded()
     // 暂停只保留恢复方式。已锁定或正在申请时，恢复必须重新取得用户点击。
     const input = this.walkInput
-    if (!this.firstPerson || this.navigation === 'paused') return this.clearInput()
-    const resume = input === 'touch' || input === 'fallback' ? input : 'ready'
-    this.setWalkInput({ state: 'paused', resume })
-    if(this.life?.active&&!this.life.hud.menu.length)this.life.pause()
+    if (!this.firstPerson || this.navigation === 'paused') this.clearInput()
+    else {
+      const resume = input === 'touch' || input === 'fallback' ? input : 'ready'
+      this.setWalkInput({ state: 'paused', resume })
+    }
+    // 主动打开菜单只释放导航。进入后台即使已释放导航也暂停生活，避免再次调用释放流程。
+    if(this.life?.ready&&!this.state.paused&&(background||!this.life.hud.menu.length))this.life.pause(true,false)
   }
 
-  releaseMouse() {
-    this.pauseWalk()
+  releaseMouse(background=false) {
+    this.pauseWalk(background)
     if (this.locked) document.exitPointerLock() // 仅释放当前画布持有的锁定。
   }
 
@@ -741,9 +746,9 @@ export class HouseScene {
         && !this.locked) this.lockFailed(request)
     })
     // 切走窗口或隐藏页面时释放鼠标，回到页面后需要重新按键。
-    window.addEventListener('blur', () => this.releaseMouse())
+    window.addEventListener('blur', () => this.releaseMouse(true)) // 窗口失焦时暂停生活和导航。
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.releaseMouse()
+      if (document.hidden) this.releaseMouse(true)
     })
     // 焦点移到面板或指针被取消时，丢弃当前拖动和按键。
     canvas.addEventListener('blur', () => this.clearInput())

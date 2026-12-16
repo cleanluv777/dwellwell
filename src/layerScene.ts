@@ -197,9 +197,10 @@ export class LayerScene {
     else this.reference ??= current
     const key = JSON.stringify([current,this.reference])
     const activity = layer === 'activity'
-    this.route.visible=activity&&!!current.activity
-    if(this.route.visible&&key!==this.key){
-      const trail=current.activity!.trail
+    const trail=activity?current.activity?.trail:undefined
+    this.route.visible=!!trail?.length
+    if(!this.route.visible)this.route.geometry.setDrawRange(0,0) // 清除上个来源留下的可绘制顶点。
+    else if(trail&&key!==this.key){
       const pos=this.route.geometry.getAttribute('position') // 获取共享顶点缓冲区。
       for(const [i,p] of trail.entries())pos.setXYZ(i,p.x,.26,p.z) // 用序号和世界位置写入路径点。
       pos.needsUpdate=true

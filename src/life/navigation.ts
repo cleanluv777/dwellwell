@@ -2,6 +2,16 @@
 export type Rect = [number,number,number,number]
 export type Point = {x:number,z:number}
 export type Blocked = (x:number,z:number)=>boolean
+// 水域为 L 形，台阶西北角只允许在上岸动画中穿过。
+const steps={x:-6.69,z:7.72}
+export const poolBlocked:Blocked=(x,z)=>x< -7.72||x> -3.21||z<6.99||z>8.45||x<steps.x&&z<steps.z
+
+export function swimRoute(start:Point,end:Point){
+  if(poolBlocked(start.x,start.z)||poolBlocked(end.x,end.z))return null
+  // 两侧分别在矩形水域内直游。跨越凹角时经过留有 1 cm 余量的转折点，避免采样漏过尖角。
+  if(start.z<steps.z&&end.x<steps.x||end.z<steps.z&&start.x<steps.x)return [{x:steps.x+.01,z:steps.z+.01},end]
+  return [end]
+}
 export const radius=.226
 export const spawn = {x:2.44,z:5.96,yaw:Math.PI}
 export const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v)) // 先限制上界，再限制下界。

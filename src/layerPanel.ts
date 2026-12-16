@@ -178,7 +178,7 @@ export class LayerPanel {
       el('clear-life').hidden=!h
       el('life-summary').textContent=o.source==='family'?'':h?
         Object.entries(h.actions).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([id,t])=>(actionNames[id]??'活动')+' '+(t/60).toFixed(1)+' 分').join(' · ')||'暂无活动':
-        '在模拟生活中走动或休息后，可在此查看停留时长。' // 按秒数排序展示前六项，用分钟显示。
+        '尚未载入生活记录，请先进入模拟生活。' // 按秒数排序展示前六项，用分钟显示。
     }
     if (!activity) {
       el('compare-field').textContent = o.comparing?'结束对比':'保存当前状态并对比'
