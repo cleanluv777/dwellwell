@@ -65,8 +65,8 @@ test('墙后目标被剔除、超距无交互、碰撞后停止迈步',()=>{
   p.x=11;p.z=6;eq(candidates(p,s,0,wall),[])
   const m=new Motion()
   p.x=2.45;p.z=3.5
-  for(let i=0;i<20;i++)m.move(p,{x:0,z:-1},1.4,.1,hit)
-  eq(m.move(p,{x:0,z:-1},1.4,.1,hit),0)
+  for(let i=0;i<20;i++)m.move(p,{x:0,z:-1},1.7,.1,hit)
+  eq(m.move(p,{x:0,z:-1},1.7,.1,hit),0)
 })
 test('就座、恢复、退出与一次性开关事件',()=>{
   const {s,p,b,act}=setup()

@@ -256,7 +256,8 @@ export class Life {
     else if((dir.x||dir.z)&&b.job)b.stop(p,s)
     const running=p.needs[0]>8&&(h.keys.has('ShiftLeft')||h.keys.has('ShiftRight')) // 任一 Shift 按住且体力足够。
     if(!b.job&&!this.hud.menu.length){
-      this.motion.move(p,dir,p.swimming?.9:running?3.2:1.4,dt,p.swimming?
+      const targetSpeed = p.swimming ? .9 : running ? 3.2 : 1.7 // 米/秒。步行动画按实际速度调整播放速率。
+      this.motion.move(p,dir,targetSpeed,dt,p.swimming?
         (x,z)=>x< -7.72||x> -3.21||z<6.99||z>8.45||x< -6.69&&z<7.72:this.hit)
     }
     const wasSwimming=p.swimming
