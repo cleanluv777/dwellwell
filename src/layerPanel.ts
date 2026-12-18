@@ -90,7 +90,7 @@ function controls(layer:Metric,o:Options,detailed:boolean,state:State) {
     </div>` : ''
   const method = activity
     ? '热点按同一房间内的模拟停留秒数加权，距离越远，权重越低。局部色标上限为 180 秒。房间时长按所选成员的停留记录累加，占比按所选成员在全屋的总时长计算。'
-    : '各房间用示例值和局部高斯分布估计，互相独立。标签取区域采样均值，色标两端封顶。任一房间开窗都会把室外空气混入该房间；客厅与厨房同时开窗时还会形成双窗对流。等值线间距 '
+    : '各房间用示例值和局部高斯分布估计。客厅、餐厅和厨房之间没有完整隔断，温度层按一个开放空间共享基准，烹饪、窗边日照和空调只在共享基准上形成局部梯度。标签取区域采样均值，色标两端封顶。任一房间开窗都会把室外空气混入该房间；客厅与厨房同时开窗时还会形成双窗对流。等值线间距 '
       + ({temperature:'1 °C',humidity:'5 个百分点',particles:'6 µg/m³'}[layer]) + '。' + standardMethod()
   return `
     <div class="field-heading"><span><svg viewBox="0 0 24 24" aria-hidden="true">${icons[layer]}</svg></span>

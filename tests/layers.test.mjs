@@ -94,6 +94,20 @@ test('餐厅空调的制冷优先落在餐厅北段', () => {
   assert.ok(at(-3.0) < at(.2))
 })
 
+test('客餐厅和厨房共享开放空间温度基准，餐厅空调会降低客厅温度', () => {
+  const base = initialState()
+  const at = (id, state) => {
+    const p = rooms.find(room => room.id === id).position
+    return sample(id,'temperature',{},state)(p[0],p[1])
+  }
+  const living = at('living',base), dining = at('dining',base), kitchen = at('kitchen',base)
+  assert.ok(Math.abs(living - dining) < .05)
+  assert.ok(Math.abs(kitchen - dining) < .5)
+  const off = initialState(); off.outdoorTemp = 32
+  const cooled = initialState(); cooled.outdoorTemp = 32; cooled.ac.dining = 'cool'
+  assert.ok(at('living',cooled) < at('living',off) - .5)
+})
+
 test('各成员路线与房间停留记录一致，轨迹点均落在对应房间内', () => {
   for (const member of Object.keys(family)) {
     const stops = activityRoute(member)

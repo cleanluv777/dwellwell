@@ -1,6 +1,6 @@
 import type { History } from './life/model'
 import house from './house.json' with { type: 'json' }
-import { acIds, acMode, windowIds, windowState, type Layer, type State } from './simulation.ts'
+import { acIds, acMode, rooms, windowIds, windowState, type Layer, type State } from './simulation.ts'
 
 export type Metric = Exclude<Layer, 'none'>
 export type Room = typeof house.rooms[number]
@@ -119,6 +119,26 @@ export function scenario(s: State, options: Options, sun: number) {
 }
 export type Scenario = ReturnType<typeof scenario>
 type Source = [number, number, number, number, number]
+const openPlan = new Set(['living','dining','kitchen'])
+
+// 客餐厅和厨房之间没有完整隔断，三者共用同一个温度基准；局部热源和
+// 空调只在共享基准上叠加分布差异，避免开放空间被误算成三个独立房间。
+function openPlanTemperature(s: Scenario) {
+  const bases = ['living','dining','kitchen'].map(id => {
+    const room = rooms.find(r => r.id === id)!
+    const base = room.environment[0] - (1-s.sun)*1.9 - Math.min(s.rain,1.5)*.72
+    const cross = s.windowOpen && s.kitchenWindowOpen
+    const vent = id === 'living' ? (s.windowOpen ? (cross ? .5 : .4) : 0)
+      : id === 'kitchen' ? (s.kitchenWindowOpen ? (cross ? .46 : .36) : 0)
+      : (s.windowOpen || s.kitchenWindowOpen) ? (cross ? .26 : .16) : 0
+    return base + (s.outdoor.temperature - base) * vent
+  })
+  const mode = s.ac as Record<string,string> | undefined
+  const ac = (id: 'living'|'dining') => mode?.[id] === 'cool' ? (id === 'living' ? -1.2 : -1.5)
+    : mode?.[id] === 'heat' ? (id === 'living' ? 1.2 : 1.6) : 0
+  const sun = 3.6 * s.sun - 1.2 * Math.min(s.rain, 1)
+  return bases.reduce((sum, value) => sum + value, 0) / bases.length + ac('living') + ac('dining') + sun * 2 / 3
+}
 // Build each room independently. A gaussian never leaks through a neighbouring wall.
 export function roomField(room: Room, layer: Metric, s: Scenario) {
   const { id, environment: [temp,humidity,pm] } = room
@@ -149,13 +169,17 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
       sources.push([p.x,p.z,p.seconds,.68,.68])
     }
   } else if (layer === 'temperature') {
-    base = temp - (1-s.sun)*1.9 - Math.min(s.rain,1.5)*.72
-    base += (s.outdoor.temperature - base) * vent
+    if (openPlan.has(id)) {
+      base = openPlanTemperature(s)
+    } else {
+      base = temp - (1-s.sun)*1.9 - Math.min(s.rain,1.5)*.72
+      base += (s.outdoor.temperature - base) * vent
+    }
     if (windowSource) sources.push([windowSource.x + (s.time-12)*.15, windowSource.z,
-      (id === 'study' ? 1.55 : 3.6)*s.sun - 1.2*Math.min(s.rain,1),1.7,1.13])
-    if (kitchen) sources.push([-2.2,-5.2,cooking?6.7:2.5,1.21,1.06])
-    if (ac === 'cool') base -= lounge ? 1.2 : 1.5
-    if (ac === 'heat') base += lounge ? 1.2 : 1.6
+      ((id === 'study' ? 1.55 : 3.6)*s.sun - 1.2*Math.min(s.rain,1)) * (openPlan.has(id) ? .15 : 1),1.7,1.13])
+    if (kitchen) sources.push([-2.2,-5.2,cooking?4.5:.12,1.21,1.06])
+    if (!openPlan.has(id) && ac === 'cool') base -= lounge ? 1.2 : 1.5
+    if (!openPlan.has(id) && ac === 'heat') base += lounge ? 1.2 : 1.6
     if (lounge && ac === 'cool') sources.push([-2.3,3.4,-4.1,2.65,1.65])
     if (id === 'dining' && ac === 'cool') sources.push([-.6,-3.05,-2.4,1.5,1.1])
     if (id === 'dining' && ac === 'heat') sources.push([-.6,-3.05,2.4,1.5,1.1])
