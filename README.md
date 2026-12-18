@@ -59,6 +59,12 @@
 - 睡眠模式支持 30/60/90 分钟定时；到期后灯保持关闭、窗帘打开。
 - 主卧北墙电视改为西墙可收起投影幕布 + 东墙投影仪，观影视点朝幕布。
 
+### 数据与标定
+
+- 已下载并解析广州 CSWD 典型年 EPW（`data/weather/CHN_Guangdong.Guangzhou.592870_CSWD.epw`，WMO 592870）：年均 22.2°C，1 月约 13.9°C，7 月约 28.8°C；室外低于 18°C、18–26°C、高于 26°C 分别约 26.6%、42.2%、31.2% 小时。
+- 围护结构采用 GB 50176-2016 / JGJ 75-2012 夏热冬暖地区典型假设参数范围：外墙 U 0.7–1.5、外窗 U 2.0–4.0 W/(m²·K)、SHGC 0.35–0.65、ACH 0.3–0.8 h⁻¹。它们目前是参数假设，不是本住宅实测值。
+- CN-OBEE（北京单套公寓、一年逐分钟室内温度/窗户/占用/分体空调/电器数据）作为后续离线校验集已确认；当前版本尚未把其原始 CSV 接入运行流程。
+
 ### 活动路线
 
 - 老人：玄关、客厅、餐厅、老人房1及房间内点位、老人浴室。
@@ -126,6 +132,9 @@ node tests/walls-viewer.mjs
 | `src/walls-viewer.ts` / `walls.html` | 新户型墙体查看页 |
 | `src/layerPanel.ts` | 图层、药丸 Switch、标准态与实时控制 |
 | `src/layerScene.ts` / `src/layerData.ts` | 空间分析、活动路线与窗户数据 |
+| `src/thermalAssumptions.ts` | 温度灵敏度范围、舒适带与公开数据参数依据 |
+| `data/weather/` | 广州 CSWD 典型年 EPW 原始气象文件 |
+| `scripts/summarize_guangzhou.mjs` | 从 EPW 生成广州气候摘要 |
 | `src/scene.ts` | 新模型、窗扇、投影幕、屋顶隐藏等场景逻辑 |
 | `docs/github-compare/` | 当前 GitHub 与本工程的完整对比报告 |
 | `docs/comfort-check/` | 舒适页与安全细化报告 |

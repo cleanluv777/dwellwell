@@ -1,3 +1,5 @@
+import guangzhouClimateData from './guangzhouClimate.json' with { type: 'json' }
+
 // Conservative sensitivity ranges for the illustrative residential temperature
 // model.  They are not statistical confidence intervals.  The ranges are kept
 // intentionally modest so the 2D temperature layer can show when a room is
@@ -50,8 +52,8 @@ export const temperatureIdentity: TemperatureVariant = {
 // values as the data layer is refined.
 export const temperatureUncertainty = {
   base: 1.0,
-  vent: .15,
-  solar: .25,
+  vent: .20,
+  solar: .30,
   load: .25,
 } as const
 
@@ -67,3 +69,28 @@ export const temperatureVariants: TemperatureVariant[] = ([-1, 1] as const)
         })))))
 
 export const temperatureRangeNote = '标签显示参数灵敏度范围，不是统计置信区间；18–26°C 是当前控制带。边框颜色：舒适、临界、偏冷、偏热。'
+
+export const guangzhouClimate = guangzhouClimateData
+
+const climate = guangzhouClimateData
+const band = climate.annual.bandHours
+const total = climate.hours
+const month = (n: number) => climate.monthly[n - 1].meanTemp.toFixed(1)
+export const climateReference = '广州 CSWD 典型年：年均 ' + climate.annual.meanTemp.toFixed(1)
+  + '°C，1 月 ' + month(1) + '°C，7 月 ' + month(7) + '°C；室外 <18/18–26/>26°C 分别为 '
+  + (band.cold / total * 100).toFixed(1) + '%/'
+  + (band.comfortable / total * 100).toFixed(1) + '%/'
+  + (band.hot / total * 100).toFixed(1) + '% 小时。'
+
+export const standardReference = '围护结构参数范围参考 GB 50176-2016 / JGJ 75-2012 夏热冬暖地区典型假设：外墙 U 0.7–1.5、外窗 U 2.0–4.0 W/m²K、SHGC 0.35–0.65、ACH 0.3–0.8 h⁻¹。'
+
+// Typical Guangzhou hot-summer/warm-winter residential assumptions.  These
+// are reference ranges used for sensitivity checks; room geometry and actual
+// constructions still need to be supplied for a calibrated baseline.
+export const gb50176Assumptions = {
+  wallU: [0.7, 1.5],
+  windowU: [2.0, 4.0],
+  shgc: [0.35, 0.65],
+  ach: [0.3, 0.8],
+  note: 'GB 50176-2016 / JGJ 75-2012 hot-summer warm-winter typical ranges; treated as assumptions, not measured values.',
+} as const
