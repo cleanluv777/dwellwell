@@ -242,3 +242,78 @@ test('1.4 新增住宅字段在旧档中按默认值迁移，残缺或异常值�
   assert.throws(()=>restore({player:p,house:{...s,presence:{living:true}}})) // 三个实体传感器必须齐备。
   assert.throws(()=>restore({player:p,house:{...s,presenceAuto:'yes'}}))
 })
+
+test('旧户型泳池存档迁到新台阶，保留进度与衣物并能上岸',()=>{
+  const house=initialState()
+  delete house.assistPoint
+  delete house.windows
+  delete house.env.showerOld
+  house.presence={living:true,primary:false,study:false}
+  for(const [x,z] of [[-7.71,7.78],[-4,7.1],[-7.72,8.45]]){
+    const player={...fresh(),x,z,swimming:true,day:12,outfit:'Swimwear',beforePool:'Night'}
+    const raw={player,house:structuredClone(house)}
+    const {player:p,house:s}=restore(raw)
+    eq([p.x,p.z,p.swimming,p.day,p.outfit,p.beforePool],[poolExit.x,poolExit.z,true,12,'Swimwear','Night'])
+    eq([raw.player.x,raw.player.z],[x,z])
+    const b=new Behavior(()=>{})
+    b.start(p,poolExit,'ExitPool',hit)
+    for(let i=0;i<180&&b.job;i++)b.tick(p,s,1/30,hit)
+    eq([p.swimming,p.outfit,p.day],[false,'Night',12])
+    assert.throws(()=>restore({player,house:initialState()})) // 新档不接受旧坐标。
+  }
+  for(const [x,z] of [[-7.7,7.2],[-4,8.6],[0,0],[NaN,7.5]]){
+    assert.throws(()=>restore({player:{...fresh(),x,z,swimming:true},house:structuredClone(house)}))
+  }
+})
+
+test('生活模式的床头呼叫不沿用上次安全演示的地点',()=>{
+  const {s,p}=setup()
+  s.assistPoint='oldbath'
+  incident(s,p,'assistance')
+  eq([s.incident,s.assistPoint,s.alert],['assistance','room4','pending'])
+})
+
+test('四张床从两侧可选，绕过床角到床尾，存档可恢复且起身后站位可用',()=>{
+  const wall=(x,z)=>blocked(all,x,z,false,.035)
+  for(const [id,points] of Object.entries({
+    bed:[[5.35,3.11],[5.50,5.55],[6.1,3.08]],
+    single:[[3.13,-1.58],[4.91,-1.64],[3.06,-1.60]],
+    elder1:[[-5.35,-5.25],[-5.40,-2.58]],
+    elder2:[[-5.35,2.31],[-5.4,4.97]],
+  })){
+    for(const [x,z] of points){
+      const {s,p,b}=setup()
+      Object.assign(p,{x,z})
+      const q=candidates(p,s,0,wall).find(q=>q.id===id)
+      ok(q&&!hit(x,z),id+' 站位 '+x+','+z)
+      eq(choices(q,p,s),['Sleep','Dawn','wake'])
+      b.start(p,q,'Sleep',hit)
+      for(let t=0;t<720&&!p.rest;t++){
+        b.tick(p,s,1/60,hit)
+        ok(!hit(p.x,p.z),id+' 自动走位碰撞')
+      }
+      eq(p.rest?.id,id)
+      const save=restore({player:p,house:s})
+      b.restore(save.player)
+      ok(b.job.bed&&b.job.site.id===id)
+      b.stop(save.player,save.house)
+      for(let t=0;t<90&&b.job;t++)b.tick(save.player,save.house,1/30,hit)
+      ok(!b.job&&!hit(save.player.x,save.player.z))
+      eq(save.house.roomModes,initialState().roomModes)
+    }
+  }
+})
+test('隔壁房间不能选到床，老人呼叫器和床头灯仍能直接操作',()=>{
+  const {s,p}=setup()
+  for(const [x,z] of [[5.14,2.04],[-5.8,-1.58],[2.06,-2.9]]){
+    Object.assign(p,{x,z})
+    ok(!candidates(p,s,0,()=>false).some(q=>q.bed))
+  }
+  for(const id of ['help','bedlight','studyLight']){
+    const q=sites.find(q=>q.id===id)
+    Object.assign(p,{x:q.x,z:q.z,yaw:q.yaw})
+    const list=candidates(p,s,Math.PI-q.yaw,()=>false)
+    eq(list[0].id,id)
+    ok(list.some(q=>q.bed))
+  }
+})

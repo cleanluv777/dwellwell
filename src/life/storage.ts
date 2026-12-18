@@ -1,6 +1,6 @@
 import { alerts, assistancePoints, home, incidents, initialState, layers, modes, presets, rooms, sensorRooms, smartRooms, weather, windowIds, type State } from '../simulation.ts'
 import { history, outfitNames, type History, type Player, type Sample } from './model.ts'
-import { labels, sites } from './interaction.ts'
+import { labels, poolExit, sites } from './interaction.ts'
 import { persistent } from './behavior.ts'
 import { poolBlocked } from './navigation.ts'
 
@@ -62,6 +62,7 @@ function validHouse(s:State){
   if(climate!==undefined&&(!record(climate)||!entries(climate).every(([id,d])=> // 温湿度及颗粒物偏移可以为负。
     roomIds.includes(id)&&Array.isArray(d)&&d.length===3&&[...d].every(finite))))return false
   return key(modes,s.mode)&&key(layers,s.layer)&&key(weather,s.weather)&&key(incidents,s.incident)
+    &&(s.alarmAt===undefined||range(s.alarmAt,0,8640000000000000))
     &&key(alerts,s.alert)&&key(smartRooms,s.smartRoom)&&(s.preset===null||key(presets,s.preset))
     &&key(assistancePoints,s.assistPoint)
     &&range(s.time,0,24)&&range(s.rainfall)&&range(s.baseLoad)
@@ -102,6 +103,12 @@ export function restore(raw:Save):Save{
   if(!record(raw)||!record(raw.player)||!record(raw.house))throw new Error('生活记录损坏') // 先验证快照外层。
   // 在副本上补字段，原始对象保持原样，损坏档的手动保存备份才能逐字段一致。
   const player={...raw.player},house={...raw.house}
+  // 旧户型的水域在南侧。仅迁移旧档中合法的游泳位置，避开台阶缺口。
+  if(!Object.hasOwn(house,'assistPoint')&&!Object.hasOwn(house,'windows')&&player.swimming===true
+    &&range(player.x,-7.72,-3.21)&&range(player.z,6.99,8.45)&&!(player.x< -6.69&&player.z<7.72)){
+    player.x=poolExit.x
+    player.z=poolExit.z
+  }
   fillPlayer(player);fillHouse(house) // 只补有提交记录证明为后加的字段。
   if(player.version===1){
     // 先按旧版必需字段校验，仅补齐有依据的三项后续统计，再执行当前版本的完整校验。

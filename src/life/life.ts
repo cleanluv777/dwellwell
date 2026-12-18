@@ -5,14 +5,15 @@ import { loadActor } from './character'
 import { Stage } from './stage'
 import { Hud } from './hud'
 import { Behavior } from './behavior'
-import { candidates, choices, labels, poolExit, type Site } from './interaction'
+import { candidates, choices, interactionPoint, labels, poolExit, type Site } from './interaction'
 import { advance, fresh, history } from './model'
 import { blocked, clamp, distance, entryLeaf, extras, input, intersects, Motion, openDoors, panelStand, poolBlocked, radius, spawn, type Rect } from './navigation'
 import { openSave, restore, transfer } from './storage'
 
 type Host={
-  house:Object3D,stool:Object3D,world:Object3D,camera:PerspectiveCamera,boxes:Rect[],keys:Set<string>,
+  house:Object3D,world:Object3D,camera:PerspectiveCamera,boxes:Rect[],keys:Set<string>,
   nav:()=>string,release:()=>void,focus:()=>void,apply:()=>void,outline:(node?:Object3D)=>void,
+  security:()=>void
   records:(p:ReturnType<typeof fresh>)=>void,leave:(layer?:Layer)=>void,water:(level?:number)=>number,garage:()=>number
 }
 const menu:Record<string,string>={resume:'继续生活',save:'保存进度',reset:'返回门口',new:'重新开始',exit:'退出模拟',
@@ -72,7 +73,7 @@ export class Life {
       }
       if(this.session!==id)return
       if(!this.stage){
-        this.stage=new Stage(actor,h.house,h.stool)
+        this.stage=new Stage(actor,h.house)
         h.world.add(this.stage.world) // 仅在首次有效进入时挂载。
       }
       let alert=''
@@ -85,7 +86,7 @@ export class Life {
           if(raw!==undefined){
             this.original=structuredClone(raw) // 备份与正在使用的对象脱钩，原档保持进入时逐字段一致。
             const data=restore(raw)
-            const keep=activeAlert(s)?{incident:s.incident,alert:s.alert}:{}
+            const keep=activeAlert(s)?{incident:s.incident,alert:s.alert,alarmAt:s.alarmAt,assistPoint:s.assistPoint}:{}
             Object.assign(s,data.house,keep) // 已有未解除事件优先。
             this.p=data.player
             this.original=undefined
@@ -180,11 +181,12 @@ export class Life {
     this.list=candidates(this.p,this.state,this.camera.yaw,this.wall)
     const previous=this.list.find(q=>q.id===this.selected) // 保留 Tab 指定的有效目标。
     if(!previous)this.selected=''
-    const held=this.target&&this.list.includes(this.target)&&this.list[0]&&distance(this.p,this.target)<=distance(this.p,this.list[0])+.10 // 在十厘米迟滞区内保留当前目标。
+    const held=this.target&&this.list.includes(this.target)&&this.list[0]&&distance(this.p,interactionPoint(this.p,this.target))<=distance(this.p,interactionPoint(this.p,this.list[0]))+.10 // 在十厘米迟滞区内保留当前目标。
     this.target=previous??(held?this.target:this.list[0])
   }
   private execute(k:string){
     if(!this.target||!choices(this.target,this.p,this.state).includes(k))return // 防止菜单打开后条件变化。
+    if(k==='security')return this.h.security()
     if(k==='wake'){
       this.hud.show('次日起床时间',['at6','at7','at8','at9','cancel'],{at6:'06:00',at7:'07:00',at8:'08:00',at9:'09:00',cancel:'取消'})
       this.h.release()
@@ -235,7 +237,13 @@ export class Life {
         this.refresh();this.save();break
       }
       case 'rate':p.rate=({1:2,2:5,5:10,10:1} as Record<number,number>)[p.rate];this.refresh();this.save();break
-      case 'resolveAlert':if(!s.paused)this.behavior.resolve(p,s);break
+      case 'security':return this.h.security()
+      case 'resolveAlert':
+        if(!s.paused && activeAlert(s)){
+          this.behavior.resolve(p,s)
+          this.refresh()
+        }
+        break
       case 'interact':if(!this.hud.menu.length)this.interact();break
       default:this.close();this.execute(id)
     }
@@ -266,7 +274,7 @@ export class Life {
         this.behavior.stop(this.p,this.state,true)
         seated.action=next;seated.elapsed=0;seated.fired=false
         this.behavior.job=seated
-        this.camera.frame(next==='WatchTV'?2.36:.67)
+        this.camera.frame(next==='WatchTV'?-.55:-.78)
       }
       return
     }
@@ -298,9 +306,9 @@ export class Life {
     b.tick(p,s,dt,this.hit)
     const j=b.job,q=j?.site
     if(j?.phase==='enter'&&old!=='enter'&&q){
-      const yaw:Record<string,number>={bed:1.27,single:-1.1,desk:2.54,meal:1.08,chair:-2.32,stove:2.9,sink:.44,basin:1.99,shower:-.28,
+      const yaw:Record<string,number>={bed:1.10,single:-1.15,elder1:-.75,elder2:-2.30,desk:2.72,meal:-1.07,chair:-.58,south:-2.67,stove:-1.64,sink:-1.54,basin:1.23,shower:-.50,cold:-.70,closet:.35,book:2.54,
         flowers:1.11,west:-.72,pool:2.26,exit:2.26,lounge:1.15,tank:.91}
-      if(j.seated||q.id in yaw)this.camera.frame(yaw[q.id]??(j.name==='WatchTV'?2.4:.64),j.bed?.76:j.swimming?.42:.32)
+      if(j.seated||q.id in yaw)this.camera.frame(yaw[q.id]??(j.name==='WatchTV'?-.55:-.78),j.bed?.77:j.swimming?.42:.35)
     }
     const speed=wasSwimming===p.swimming?distance(p,{x:startX,z:startZ})/dt:0
     const moving=speed>.08
@@ -311,7 +319,7 @@ export class Life {
     if(wet&&!s.irrigating)this.hud.toast('雨水储罐已空，灌溉停止')
     this.stage.draw(p,j,dt,speed,b.reaction,s.time,position)
     this.leaf=entryLeaf(this.stage.entry)
-    this.camera.update(h.camera,this.stage.focus,dt,this.walls,this.boxes,this.leaf,p.swimming)
+    this.camera.update(h.camera,this.stage.focus,dt,p.swimming)
     this.update-=dt;this.ui-=dt;this.saved+=dt
     if(!this.protectSave&&this.saved>12)this.save()
     if(this.update<=0)this.refresh()

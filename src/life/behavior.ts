@@ -1,4 +1,4 @@
-import { activeAlert, alarmAction, applyPreset, energy, incidents, setRoomMode, settings, type SmartRoom, type State } from '../simulation.ts'
+import { activeAlert, alarmAction, applyPreset, energy, currentIncident, setRoomMode, settings, type SmartRoom, type State } from '../simulation.ts'
 import { labels, poolExit, sites, type Site } from './interaction.ts'
 import { angle, clamp, distance, mix, poolBlocked, route, swimRoute, type Blocked, type Point } from './navigation.ts'
 import { advance, incident, type Player } from './model.ts'
@@ -21,7 +21,7 @@ export class Job {
   constructor(site:Site,action:string){
     this.site=site;this.action=action
     this.swimming=site===poolExit||action==='EnterPool'
-    this.bed=site.id==='bed'||site.id==='single'
+    this.bed=!!site.bed
     this.seated=site.height>0
   }
   get name(){return this.action==='Dawn'?'Sleep':this.action}
@@ -33,9 +33,14 @@ export class Job {
     const q=this.site
     let t=smooth(this.progress)
     if(this.bed){
-      const edge=smooth(this.progress*2),lie=smooth((this.progress-.4)/.60)
-      return {x:mix(q.x-(q.id==='bed'?.52*edge:0),q.end.x,lie),z:mix(q.z-(q.id==='bed'?0:.62*edge),q.end.z,lie)}
+      // 先背向床脚坐到边沿，双腿抬起再向枕头方向移入。起身沿原轨迹返回。
+      const edge=smooth(this.progress/.40),slide=smooth((this.progress-.59)/.41)
+      const offset=.49*edge
+      return {x:mix(q.x-Math.sin(q.yaw)*offset,q.end.x,slide),
+        z:mix(q.z-Math.cos(q.yaw)*offset,q.end.z,slide)}
     }
+    // 侧向入座时先移到椅面上方，再下坐，避免横穿椅背。
+    if(q.id==='meal'||q.id==='desk')t=smooth(this.progress/.68)
     return {x:mix(q.x,q.end.x,t),z:mix(q.z,q.end.z,t)}
   }
 }
@@ -69,13 +74,18 @@ export class Behavior {
   stop(p:Player,s:State,force=false){
     const j=this.job
     if(!j||j.phase==='leave'&&!force)return
+    // 中途离开淋浴时同样先开门、走出，再交回行走控制。
+    if(!force&&j.action==='Shower'&&j.phase==='perform'&&j.elapsed>.24){
+      j.elapsed=Math.max(j.elapsed,j.length-Math.min(j.elapsed,1.5))
+      return
+    }
     const d=s.env // 生活动作与图层共用同一组环境设备开关。
     if(j.fired){
       if(j.action==='Cook')d.cooking=false
       if(j.action==='Shower')d.shower=false
       if(j.action==='UseComputer')s.computer=false
       if(j.action==='WatchTV'||j.action==='ReadBook')setRoomMode(s,'living','home')
-      if(j.bed)setRoomMode(s,j.site.room as SmartRoom,'home')
+      if(j.bed&&(j.site.room==='primary'||j.site.room==='study'))setRoomMode(s,j.site.room,'home')
     }
     p.rest=null
     if(force||!j.seated&&!j.swimming||!j.progress){this.job=undefined;return}
@@ -114,7 +124,10 @@ export class Behavior {
       case 'mode':setRoomMode(s,room,s.roomModes[room]==='reading'?'home':'reading');break
       case 'WatchTV':case 'ReadBook':setRoomMode(s,'living',k==='WatchTV'?'cinema':'reading');break
       case 'UseComputer':s.computer=true;break
-      case 'Sleep':case 'Dawn':setRoomMode(s,room,'sleep');p.outfit='Night';break
+      case 'Sleep':case 'Dawn':
+        if(room==='primary'||room==='study')setRoomMode(s,room,'sleep')
+        p.outfit='Night'
+        break
       case 'Daily':case 'Night':case 'Swimwear':p.outfit=k;break
       case 'cooling':case 'purifier':case 'hood':case 'vent':
         d[k]=!d[k];this.toast(labels[k]+' · '+(d[k]?'已开启':'已关闭'));break
@@ -142,7 +155,7 @@ export class Behavior {
     if(!activeAlert(s))this.notified=false
     if(s.alert==='pending'&&!this.notified){
       this.notified=true;this.reaction=1
-      this.toast(incidents[s.incident].steps[0])
+      this.toast(currentIncident(s).steps[0])
       if(j?.action==='Cook'||j?.bed)this.stop(p,s)
     }
     this.reaction=clamp(this.reaction-dt,0,1)
@@ -193,7 +206,7 @@ export class Behavior {
         if(k==='Cook'&&s.env.cooking){p.food='meal';p.portion=1}
         if(k==='Eat'){p.food='empty';p.portion=0}
         if(k==='WashFood')p.food='clean'
-        this.stop(p,s)
+        this.stop(p,s,k==='Shower')
       }
     }
   }

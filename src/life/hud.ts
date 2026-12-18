@@ -1,4 +1,4 @@
-import { activeAlert, energy, formatTime, incidents, rooms, weather, type State } from '../simulation.ts'
+import { activeAlert, energy, formatTime, currentIncident, rooms, weather, type State } from '../simulation.ts'
 import { environment, space, type Player } from './model.ts'
 import { labels } from './interaction.ts'
 import type { Point } from './navigation.ts'
@@ -19,7 +19,7 @@ export class Hud {
     <section class="vitals"><header><svg viewBox="0 0 40 40" width="35" height="35" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#e9e4c9"/><path fill="#498873" d="M5 34Q20 17 35 34Q20 46 5 34"/><ellipse cx="20" cy="18" rx="9" ry="11" fill="#eab18c"/><path fill="#392e29" d="M10 20Q6 5 20 5Q34 5 30 20L25 12 12 15Z"/><path d="M16 18v2m8-2v2" stroke="#392e29" stroke-width="2"/></svg><strong>虚拟住户</strong><small id="life-doing"></small></header>
     ${names.map((n,i)=>'<div>'+n+'<i><em id="life-bar'+i+'"></em></i><b id="life-v'+i+'"></b></div>').join('')}</section>
     <section class="time"><header><strong id="life-clock"></strong><button data-l="sky" id="life-sky"></button><button data-l="rate" id="life-rate"></button></header>
-    <header><button data-l="save">保存</button><button data-l="pause" id="life-toggle">暂停</button><button data-l="exit">退出模拟</button></header></section>
+    <header><button data-l="security">中控</button><button data-l="save">保存</button><button data-l="pause" id="life-toggle">暂停</button><button data-l="exit">退出模拟</button></header></section>
     <section class="place"><strong id="life-room"></strong><span id="life-env"></span><span id="life-items"></span></section>
     <section class="power"><span id="life-power"></span><span id="life-water"></span></section>
     <div class="instructions"><button data-l="interact" id="life-prompt"></button>
@@ -72,7 +72,10 @@ export class Hud {
     row('prompt',prompt|| (nav==='locked'?'WASD  自由探索':nav==='fallback'||nav==='touch'?'按住拖动调整视角':'点击画面锁定鼠标'))
     el('prompt').hidden=!!this.menu.length||(!prompt&&nav==='locked')
     el('alert').hidden=!activeAlert(s)
-    row('alert',incidents[s.incident].label+' · '+(s.alert==='pending'?incidents[s.incident].action:incidents[s.incident].finish)+'　F')
+    if(activeAlert(s)){
+      const event=currentIncident(s)
+      row('alert',event.label+' · '+(s.alert==='pending'?event.action:event.finish)+'　F')
+    }
     if(performance.now()>this.until)el('message').hidden=true // 提示到期后隐藏。
   }
 }

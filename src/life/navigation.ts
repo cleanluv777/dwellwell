@@ -38,9 +38,9 @@ export const extras:Rect[]=[
   [-10.25,2.1,-9.35,2.95],
 ]
 export function entryLeaf(open:number):Rect {
-  // 门沿 +Z 展开，闭合时绕 Y 轴转向 -X；扫掠期间保守封闭包围矩形。
-  const t=open*Math.PI/2
-  return [.70,-6.08,.70+1.0*Math.cos(t),-6.0+1.0*Math.sin(t)]
+  // 玻璃门沿北墙向西滑动，与渲染位移共用同一开度。
+  const x=.795-.94*open
+  return [x,-6.03,x+.81,-5.97]
 }
 export function ground(x:number,z:number){
   if(inside(x,z,[-6.92,-5.90,6.92,5.90]))return .161
@@ -55,10 +55,18 @@ export function segment(a:Point,b:Point,test:Blocked){
   for(let i=1;i<=n;i++)if(test(mix(a.x,b.x,i/n),mix(a.z,b.z,i/n)))return false
   return true
 }
+// 平滑路径时，斜线可能在相邻采样点之间擦过圆角。沿法线各留 2 mm，避免实际行走被床角卡住。
+function clearPath(a:Point,b:Point,test:Blocked){
+  if(!segment(a,b,test))return false
+  if(a.x===b.x||a.z===b.z)return true
+  const scale=.002/distance(a,b)
+  const dx=(b.z-a.z)*scale,dz=(a.x-b.x)*scale
+  return segment(a,b,(x,z)=>test(x+dx,z+dz)||test(x-dx,z-dz))
+}
 type Node=Point & {cost:number,score:number,parent?:Node}
 export function route(start:Point,end:Point,test:Blocked,limit=1800):Point[]|null {
   if(test(end.x,end.z))return null
-  if(segment(start,end,test))return [end]
+  if(clearPath(start,end,test))return [end]
   // A* 以起点为网格原点。总代价为已行走距离加直线下界；二叉堆始终先弹出最小者。
   const step=.105, queue:Node[]=[{...start,cost:0,score:0}]
   const best=new Map<number,number>() // 格点编码到最短实际距离。
@@ -74,11 +82,11 @@ export function route(start:Point,end:Point,test:Blocked,limit=1800):Point[]|nul
       }
       queue[i]=tail
     }
-    if(distance(here,end)<.19&&segment(here,end,test)){
+    if(distance(here,end)<.19&&clearPath(here,end,test)){
       const path=[end]
       let n:Node|undefined=here
       while(n.parent){
-        if(!segment(n.parent,path[0],test))path.unshift({x:n.x,z:n.z}) // 仅保留无法直达的转折点。
+        if(!clearPath(n.parent,path[0],test))path.unshift({x:n.x,z:n.z}) // 仅保留无法直达的转折点。
         n=n.parent
       }
       return path

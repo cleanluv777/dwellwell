@@ -1,7 +1,6 @@
 import house from './house.json' with { type: 'json' }
 
 export const rooms = house.rooms
-export const devices = house.devices
 export type Mode = 'overview' | 'safety' | 'comfort' | 'green' | 'smart'
 export type Layer = 'none' | 'temperature' | 'humidity' | 'particles' | 'activity'
 export type Weather = 'sunny' | 'cloudy' | 'overcast' | 'rain'
@@ -161,8 +160,8 @@ export const incidents = {
   pool: {
     label: '泳池越界', sensor: 'pool', lamp: 'pool', room: null, view: 'pool',
     name: '泳池入口感应器', location: '花园泳池', position: [-2.48, .94, -9.60], interior: false,
-    trigger: '模拟越过警戒线', action: '确认泳池告警', finish: '解除警戒',
-    steps: ['入口感应器报警，池边标红', '已确认泳池警戒范围', '人员撤离，恢复监测'],
+    trigger: '模拟儿童走向池边', action: '确认泳池告警', finish: '解除警戒',
+    steps: ['检测到儿童独自进入警戒区', '已确认告警，核查儿童位置', '确认儿童离开警戒区，恢复监测'],
   },
   garage: {
     label: '车库门未关', sensor: 'garage', lamp: 'garage', room: null, view: 'garage',
@@ -177,22 +176,38 @@ export const incidents = {
 }>
 
 export const assistancePoints = {
-  room4: { label: '老人房1床头', room: 'room4', view: 'room4', position: [-6.87, 2.30, -2.67] },
-  room1: { label: '老人房2床头', room: 'room1', view: 'room1', position: [-6.88, 2.30, 2.45] },
-  room2: { label: '老人房1卫生间', room: 'room2', view: 'room2', position: [-5.13, 2.30, -1.50] },
-  room3: { label: '老人房2卫生间', room: 'room3', view: 'room3', position: [-5.13, 2.30, .85] },
-  oldbath: { label: '老人浴室', room: 'oldbath', view: 'oldbath', position: [-3.80, 2.30, -1.62] },
-} satisfies Record<string, { label: string; room: string; view: string; position: [number, number, number] }>
+  room4: { sensor: 'call', node: 'CallButton', label: '老人房1床头', room: 'room4', view: 'room4', position: [-6.87, 2.30, -2.67] },
+  room1: { sensor: 'call-room1', node: 'Room1BedsideControl', label: '老人房2床头', room: 'room1', view: 'room1', position: [-6.88, 2.30, 2.45] },
+  room2: { sensor: 'call-room2', node: 'Room2ElderCall', label: '老人房1卫生间', room: 'room2', view: 'room2', position: [-5.13, 2.30, -1.50] },
+  room3: { sensor: 'call-room3', node: 'Room3ElderCall', label: '老人房2卫生间', room: 'room3', view: 'room3', position: [-5.13, 2.30, .85] },
+  oldbath: { sensor: 'call-oldbath', node: 'OldBathCallStation', label: '老人浴室', room: 'oldbath', view: 'oldbath', position: [-3.80, 2.30, -1.62] },
+} satisfies Record<string, { sensor: string; node: string; label: string; room: string; view: string; position: [number, number, number] }>
 export type AssistancePoint = keyof typeof assistancePoints
+
+// 保留原有 call 编号供旧存档和老人房1的生活交互使用。
+export const callPoints = new Map((Object.keys(assistancePoints) as AssistancePoint[]).map(id => [assistancePoints[id].sensor, id]))
+export const devices = house.devices.flatMap(device => device.id !== 'call' ? [device] :
+  Object.values(assistancePoints).map(({ sensor, node, label, room, position: [x,,z] }) => ({
+    ...device, id: sensor, node, room, name: label + '紧急呼叫器', position: [x, 1.43, z],
+  })))
 
 export function assistance(s: State) {
   const point = assistancePoints[s.assistPoint]
-  return { ...incidents.assistance, room: point.room, view: point.view, location: point.label,
-    name: point.label + '紧急呼叫器', position: point.position }
+  return { ...incidents.assistance, label: point.label + '求助', room: point.room, view: point.view, location: point.label,
+    sensor: point.sensor, lamp: point.room === 'room4' ? 'alarm' : point.sensor,
+    name: point.label + '紧急呼叫器', position: point.position,
+    steps: [point.label + '呼叫器发出报警', '已确认' + point.label + '求助', '求助处置完成'] }
+}
+
+export function currentIncident(s: State) {
+  return s.incident === 'assistance' ? assistance(s) : incidents[s.incident]
 }
 
 export const alerts: Record<AlertState, string> = { ready: '正常', pending: '报警待处理', confirmed: '处理中', cleared: '已解除' }
-export const sensorIncidents = Object.fromEntries(Object.entries(incidents).map(([id, event]) => [event.sensor, id as Incident]))
+export const sensorIncidents: Record<string, Incident> = Object.fromEntries([
+  ...Object.entries(incidents).map(([id, event]) => [event.sensor, id as Incident] as const),
+  ...Array.from(callPoints.keys(), sensor => [sensor, 'assistance'] as const),
+])
 
 export type LightSettings = {brightness:number,kelvin:number,curtain:number}
 export function settings(s:State,room:SmartRoom){
@@ -219,6 +234,7 @@ export interface State {
   armed: boolean
   garageClosed: boolean
   paused: boolean
+  alarmAt?: number
   alert: AlertState
   incident: Incident
   assistPoint: AssistancePoint
@@ -238,7 +254,7 @@ export function initialState(mode: Mode = 'overview'): State {
   return {
     mode, layer: 'none', cutaway: mode === 'safety', roofHidden: false, time: 12,
     weather: 'sunny', rainfall: 14, irrigating: false, baseLoad: 2.9,
-    preset: 'home', armed: false, garageClosed: false, paused: false, alert: 'ready', incident: 'assistance',
+    preset: 'home', armed: false, garageClosed: false, paused: false, alarmAt: undefined, alert: 'ready', incident: 'assistance',
     smartRoom: 'living', roomModes: { living: 'home', primary: 'home', study: 'home' }, assistPoint: 'room4',
     presenceAuto: true, presence: { service: true, kitchen: true, oldbath: true }, selected: null,
     windowOpen: false, kitchenWindowOpen: false,
@@ -362,6 +378,7 @@ export function settleSleepTimers(s: State, now=Date.now()) {
 
 export function alarmAction(s: State, action: 'trigger' | 'confirm' | 'clear') {
   if (action === 'trigger' && !activeAlert(s)) {
+    s.alarmAt = Date.now()
     s.alert = 'pending'
     if (s.incident === 'garage') s.garageClosed = false
     if (s.incident === 'smoke') s.env.cooking = true
