@@ -514,7 +514,7 @@ OPENINGS = {
     "int_entry_s": [("opening", .38, .90)],
     # Room 7 door: 750 clear between jambs, starting 150 mm from the finished
     # south-west corner; the 35 mm wall finish is added below.
-    "int_r7_s": [("door", .21, .86)],
+    "int_r7_s": [("door", 1.78, .86)],
     # Room 8 door moved north so the single bed can sit with its head on the
     # west wall without overlapping the doorway.
     "int_r8_w": [("door", .25, .95)],
@@ -2043,11 +2043,11 @@ box("Room7 east tile", (6.8825, (W_BOTTOM + BATH_WIN_SILL) / 2, -5.315),
 box("Room7 east tile", (6.8825, (BATH_WIN_HEAD + TILE_TOP) / 2, -5.315),
     (.035, TILE_TOP - BATH_WIN_HEAD, .80), "bath_wall", finish7)
 box("Room7 north tile", (5.565, TILE_CY, -5.8825), (2.60, TILE_H, .035), "bath_wall", finish7)
-# South wall: structural door opening X95..955 before the door jambs; the
-# 750 mm clear opening falls at X150..900.
-box("Room7 south tile", (4.3125, TILE_CY, -3.8475), (.095, TILE_H, .035), "bath_wall", finish7)
-box("Room7 south tile", (6.0425, TILE_CY, -3.8475), (1.645, TILE_H, .035), "bath_wall", finish7)
-box("Room7 south tile", (4.79, (DOOR_HEAD + TILE_TOP) / 2, -3.8475),
+# South wall: the door now sits at the east end of the south wall, mirrored
+# from the former west-end opening.
+box("Room7 south tile", (5.0975, TILE_CY, -3.8475), (1.665, TILE_H, .035), "bath_wall", finish7)
+box("Room7 south tile", (6.8275, TILE_CY, -3.8475), (.075, TILE_H, .035), "bath_wall", finish7)
+box("Room7 south tile", (6.36, (DOOR_HEAD + TILE_TOP) / 2, -3.8475),
     (.86, TILE_TOP - DOOR_HEAD, .035), "bath_wall", finish7)
 
 # Shower zone: X 200..1400, Y 900..2000; glass sliding door on south side
@@ -2068,42 +2068,42 @@ box("Room7 shower hose", (5.00, 1.20, -5.82), (.018, .68, .018), "trim", shower7
 toilet7 = group("Room7Toilet", room7)
 toilet_south("Room7 toilet", toilet7, 6.465, -5.435)
 
-# Washbasin and mirror cabinet: one vertical unit (long side north-south)
-# against the east and south walls.  The countertop and the mirror cabinet are
-# both 994 mm wide; the mirror cabinet is 1170 mm high with three mirror doors
-# of 248 + 498 + 248 mm (room 7 Y = 0..994).
+# Washbasin and mirror cabinet: mirrored to the west wall south side.  The unit
+# is shortened to 0.86m so it clears the shower glass at its north end; the
+# mirror cabinet is 0.88m long.  The countertop and mirror cabinet are both
+# 880 mm wide; the mirror cabinet is 1170 mm high with three mirror doors.
 vanity7 = group("Room7Vanity", room7)
-soften(box("Room7 vanity cabinet", (6.63, .57, -4.362), (.47, .74, .96), "pale", vanity7, bevel=.030), 3)
+soften(box("Room7 vanity cabinet", (4.50, .57, -4.312), (.47, .74, .86), "pale", vanity7, bevel=.030), 3)
 # Side doors (248 mm each) and a central pair of drawers, echoing the
 # 248 + 498 + 248 mirror-cabinet rhythm.
-for dz in (-.356, .356):
-    soften(box("Room7 vanity door", (6.38, .56, -4.362 + dz), (.03, .66, .248), "oak", vanity7, bevel=.018), 3)
-    box("Room7 vanity handle", (6.36, .53, -4.362 + dz + (.09 if dz < 0 else -.09)),
+for dz in (-.306, .306):
+    soften(box("Room7 vanity door", (4.75, .56, -4.312 + dz), (.03, .66, .248), "oak", vanity7, bevel=.018), 3)
+    box("Room7 vanity handle", (4.77, .53, -4.312 + dz + (.09 if dz < 0 else -.09)),
         (.022, .16, .028), "trim", vanity7, bevel=.006)
 for dy in (.47, .77):
-    soften(box("Room7 vanity drawer", (6.38, dy, -4.362), (.03, .27, .46), "oak", vanity7, bevel=.018), 3)
-    box("Room7 vanity drawer pull", (6.36, dy + .02, -4.362), (.022, .035, .22), "trim", vanity7, bevel=.006)
+    soften(box("Room7 vanity drawer", (4.75, dy, -4.312), (.03, .27, .36), "oak", vanity7, bevel=.018), 3)
+    box("Room7 vanity drawer pull", (4.77, dy + .02, -4.312), (.022, .035, .22), "trim", vanity7, bevel=.006)
 
-# 994 mm wide stone/ceramic top with a centred oval basin.
-box("Room7 vanity top", (6.615, .965, -4.362), (.50, .05, .994), "porcelain", vanity7, bevel=.012)
-oval_basin_top("Room7 ceramic basin", vanity7, 6.615, -4.362, 1.005, .20, .325, .15, .20, .13)
-cylinder("Room7 basin drain", (6.615, .868, -4.362), .022, .008, "metal", vanity7, 16)
-cylinder("Room7 tap base", (6.80, 1.06, -4.362), .022, .14, "metal", vanity7, 16)
-box("Room7 tap spout", (6.72, 1.135, -4.362), (.16, .035, .035), "metal", vanity7, bevel=.010)
-box("Room7 tap lever", (6.80, 1.075, -4.272), (.03, .025, .11), "metal", vanity7, bevel=.010)
+# 880 mm wide stone/ceramic top with a centred oval basin.
+box("Room7 vanity top", (4.515, .965, -4.312), (.50, .05, .88), "porcelain", vanity7, bevel=.012)
+oval_basin_top("Room7 ceramic basin", vanity7, 4.515, -4.312, 1.005, .20, .325, .15, .20, .13)
+cylinder("Room7 basin drain", (4.515, .868, -4.312), .022, .008, "metal", vanity7, 16)
+cylinder("Room7 tap base", (4.33, 1.06, -4.312), .022, .14, "metal", vanity7, 16)
+box("Room7 tap spout", (4.41, 1.135, -4.312), (.16, .035, .035), "metal", vanity7, bevel=.010)
+box("Room7 tap lever", (4.33, 1.075, -4.222), (.03, .025, .11), "metal", vanity7, bevel=.010)
 
 # Three-door mirror cabinet, 994 mm wide x 1170 mm high, mounted above the
 # basin and aligned over the countertop.  The door widths are 248 / 498 /
 # 248 mm; the vertical leaf order is the same on the basin cabinet below.
 mirror7 = group("Room7MirrorCabinet", room7)
-soften(box("Room7 mirror cabinet body", (6.79, 1.805, -4.362), (.15, 1.17, .994), "pale", mirror7, bevel=.012), 2)
-soften(box("Room7 mirror cabinet top", (6.79, 2.39, -4.362), (.15, .025, .994), "oak", mirror7, bevel=.008), 2)
-for z, width in ((-4.735, .248), (-4.362, .498), (-3.989, .248)):
-    box("Room7 mirror door", (6.695, 1.805, z), (.025, 1.17, width), "mirror", mirror7, bevel=.010)
-for z in (-4.859, -4.611, -4.113, -3.865):
-    box("Room7 mirror frame", (6.682, 1.805, z), (.012, 1.18, .010), "metal", mirror7, bevel=.004)
-for z in (-4.585, -4.139):
-    box("Room7 mirror pull", (6.675, 1.68, z), (.012, .16, .018), "metal", mirror7, bevel=.004)
+soften(box("Room7 mirror cabinet body", (4.34, 1.805, -4.312), (.15, 1.17, .88), "pale", mirror7, bevel=.012), 2)
+soften(box("Room7 mirror cabinet top", (4.34, 2.39, -4.312), (.15, .025, .88), "oak", mirror7, bevel=.008), 2)
+for z, width in ((-4.642, .22), (-4.312, .44), (-3.982, .22)):
+    box("Room7 mirror door", (4.435, 1.805, z), (.025, 1.17, width), "mirror", mirror7, bevel=.010)
+for z in (-4.752, -4.532, -4.092, -3.872):
+    box("Room7 mirror frame", (4.448, 1.805, z), (.012, 1.18, .010), "metal", mirror7, bevel=.004)
+for z in (-4.535, -4.089):
+    box("Room7 mirror pull", (4.455, 1.68, z), (.012, .16, .018), "metal", mirror7, bevel=.004)
 
 # ---------------------------------------------------------------------------
 # Rooms 2 and 3: the two elderly bathrooms.  They are mirror images across
@@ -2628,7 +2628,7 @@ MAJOR_BLOCKERS = [
     [-4.77, -0.17, -4.33, 0.21],
     [4.47, -5.86, 5.68, -4.75],
     [6.26, -5.87, 6.67, -5.17],
-    [6.35, -4.86, 6.86, -3.86],
+    [4.265, -4.752, 4.765, -3.872],
     [7.69, -2.19, 11.67, -2.05],
     [7.69, -2.05, 7.83, 3.85],
     [11.53, -2.05, 11.67, 3.85],
