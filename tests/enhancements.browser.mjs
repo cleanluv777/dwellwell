@@ -51,8 +51,8 @@ test('晴阴对比卡显示同一时刻的发电、补电与富余', async () =>
   await page.waitForFunction(() => document.getElementById('compare-sunny-solar')?.textContent === '4.80')
   assert.equal(await page.locator('#compare-overcast-solar').innerText(), '1.30')
   assert.equal(await page.locator('#compare-sunny-grid').innerText(), '0.00 kW')
-  assert.equal(await page.locator('#compare-overcast-grid').innerText(), '1.77 kW')
-  assert.equal(await page.locator('#compare-sunny-surplus').innerText(), '1.73 kW')
+  assert.equal(await page.locator('#compare-overcast-grid').innerText(), '1.85 kW')
+  assert.equal(await page.locator('#compare-sunny-surplus').innerText(), '1.65 kW')
   assert.equal(await page.locator('#compare-overcast-surplus').innerText(), '0.00 kW')
   assert.match(await page.locator('#weather-comparison').innerText(), /晴天比阴天多发 3\.50 kW/)
   const sunny = await page.locator('#compare-sunny-bar').evaluate(el => parseFloat(el.style.width))
@@ -190,7 +190,7 @@ test('双窗打开形成对流并实时显示更高的换气次数', async () =>
   assert.deepEqual(flow, { cross: true, single: false, kitchen: false })
 })
 
-test('3D 客厅窗扇和卫生间呼叫按钮可直接点击操作', async () => {
+test('3D 客厅窗扇和老人房呼叫器可直接点击操作', async () => {
   await open()
   await page.click('[data-mode="comfort"]')
   await page.click('[data-camera="window"]')
@@ -225,7 +225,7 @@ test('温度图层读取开窗后的室内外混合空气', async () => {
   await page.waitForSelector('#field-rooms')
   await page.waitForTimeout(350)
   const opened = await page.evaluate(() => window.readEnhancements().scene.analysis.readings.get('living').value)
-  assert.match(await page.locator('#field-windows').innerText(), /客厅开/)
+  assert.match(await page.locator('#field-windows').innerText(), /客厅南窗/)
   assert.ok(opened > closed + .5, '开窗后客厅温度应向室外温度靠近')
 })
 
@@ -248,6 +248,7 @@ test('环境设备与智能预设、全屋用电共用状态', async () => {
   assert.equal(await page.evaluate(() => window.readEnhancements().state.preset), 'eco')
   assert.equal(await page.locator('[data-env="cooling"]').getAttribute('aria-pressed'), 'false')
 
+  await page.click('[data-mode="comfort"]')
   await page.click('[data-layer="temperature"]')
   await page.waitForSelector('[data-switch="cooling"]')
   assert.equal(await page.locator('[data-switch="cooling"]').getAttribute('aria-pressed'), 'false')
@@ -268,29 +269,29 @@ test('存在感应自动照明会关灯、暂停自动化并随重置恢复', as
   const power = async () => parseFloat((await page.locator('#live').innerText()).match(/用电 ([\d.]+) kW/)[1])
   await page.click('[data-mode="smart"]')
   await page.waitForSelector('#presence-rooms')
-  assert.equal(await page.locator('#presence-count').innerText(), '3/3 间有人')
+  assert.equal(await page.locator('#presence-count').innerText(), '3/3 传感器有人')
   assert.equal(await page.locator('#presence-auto').getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('#light-value').innerText(), '85%')
   const base = await power()
-  await page.click('[data-presence="living"]')
-  await page.waitForFunction(() => window.readEnhancements().state.presence.living === false)
-  assert.equal(await page.locator('#presence-count').innerText(), '2/3 间有人')
-  assert.equal(await page.locator('#light-value').innerText(), '0% · 感应关灯')
-  assert.ok(Math.abs(base - await power() - .085) < .02)
-  await page.waitForFunction(() => window.readEnhancements().scene.roomLights.find(room => room.id === 'living').brightness < 5, null, { timeout: 8000 })
+  await page.click('[data-presence="service"]')
+  await page.waitForFunction(() => window.readEnhancements().state.presence.service === false)
+  assert.equal(await page.locator('#presence-count').innerText(), '2/3 传感器有人')
+  assert.equal(await page.locator('#light-value').innerText(), '85%')
+  assert.ok(Math.abs(base - await power() - .025) < .02)
+  await page.waitForFunction(() => window.readEnhancements().scene.sensorLights.find(sensor => sensor.id === 'service').light.intensity < .05, null, { timeout: 8000 })
 
   await page.click('#presence-auto')
   await page.waitForFunction(() => window.readEnhancements().state.presenceAuto === false)
   assert.equal(await page.locator('#presence-auto').innerText(), '自动照明 · 关闭')
   assert.equal(await page.locator('#light-value').innerText(), '85%')
-  assert.ok(Math.abs(await power() - base) < .02)
+  assert.ok(Math.abs(await power() - base + .075) < .02)
   await page.click('#presence-auto')
   await page.waitForFunction(() => window.readEnhancements().state.presenceAuto === true)
-  assert.equal(await page.locator('#light-value').innerText(), '0% · 感应关灯')
+  assert.equal(await page.locator('#light-value').innerText(), '85%')
 
   await page.click('#reset')
-  await page.waitForFunction(() => window.readEnhancements().state.presence.living === true)
-  assert.equal(await page.locator('#presence-count').innerText(), '3/3 间有人')
+  await page.waitForFunction(() => window.readEnhancements().state.presence.service === true)
+  assert.equal(await page.locator('#presence-count').innerText(), '3/3 传感器有人')
   assert.equal(await page.locator('#presence-auto').getAttribute('aria-pressed'), 'true')
 })
 
@@ -299,7 +300,7 @@ test('自动导览会自动推进，可暂停、继续并退出重置', async ()
   await page.click('#tour-start')
   await page.waitForSelector('#tour:not([hidden])')
   assert.equal(await page.locator('#tour-title').innerText(), '天空与材质')
-  assert.equal(await page.locator('#view-title').innerText(), '南向外观')
+  assert.equal(await page.locator('#view-title').innerText(), '北向外景')
   await page.waitForFunction(() => document.getElementById('tour').dataset.step === '2', null, { timeout: 12000 })
   assert.equal(await page.locator('#tour-title').innerText(), '双窗对流')
   assert.equal(await page.locator('#view-title').innerText(), '通风视点')
@@ -340,14 +341,14 @@ test('自动导览的步骤逐步覆盖通风、图层、智慧、路线和安�
   assert.equal(await page.locator('#ventilation-value').innerText(), '双窗对流')
   await next(3)
   assert.equal(await page.evaluate(() => window.readEnhancements().state.layer), 'temperature')
-  assert.match(await page.locator('#field-windows').innerText(), /客厅开/)
+  assert.match(await page.locator('#field-windows').innerText(), /客厅南窗/)
   await next(4)
   assert.equal(await page.evaluate(() => window.readEnhancements().state.mode), 'smart')
   assert.equal(await page.evaluate(() => window.readEnhancements().state.env.cooling), true)
-  assert.match(await page.locator('#live').innerText(), /4\.02 kW/)
+  assert.match(await page.locator('#live').innerText(), /4\.09 kW/)
   await next(5)
-  assert.equal(await page.evaluate(() => window.readEnhancements().state.presence.living), false)
-  assert.match(await page.locator('#light-value').innerText(), /感应关灯/)
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.presence.service), false)
+  assert.equal(await page.locator('#presence-count').innerText(), '2/3 传感器有人')
   await next(6)
   assert.equal(await page.evaluate(() => window.readEnhancements().state.layer), 'activity')
   assert.equal(await page.evaluate(() => window.readEnhancements().scene.analysis.activityPlaying), true)
@@ -361,4 +362,182 @@ test('自动导览的步骤逐步覆盖通风、图层、智慧、路线和安�
   assert.equal(await page.evaluate(() => window.readEnhancements().scene.analysis.activityPlaying), false)
   await page.click('#tour-next')
   await page.waitForFunction(() => document.getElementById('tour').hidden)
+})
+
+test('总览图层用固定标准状态，舒适页才显示实时窗与双淋浴开关', async () => {
+  await open()
+  await page.click('[data-layer="temperature"]')
+  await page.waitForSelector('#standard-state')
+  assert.equal(await page.locator('#field-rooms').count(), 0)
+  assert.equal(await page.locator('[data-window]').count(), 0)
+  assert.match(await page.locator('#standard-state').innerText(), /晴天 · 12:00/)
+  await page.click('[data-sky="rain"]')
+  await page.waitForFunction(() => window.readEnhancements().state.weather === 'rain')
+  await page.waitForFunction(() => /雨天 · 12:00/.test(document.getElementById('standard-state').innerText))
+  assert.match(await page.locator('#standard-state').innerText(), /开窗 0\/10/)
+
+  await page.click('#close-field')
+  await page.click('[data-mode="comfort"]')
+  await page.click('[data-layer="humidity"]')
+  await page.waitForSelector('[data-window="living"]')
+  assert.equal(await page.locator('[data-switch="shower"]').count(), 1)
+  assert.equal(await page.locator('[data-switch="showerOld"]').count(), 1)
+  const before = await page.evaluate(() => window.readEnhancements().scene.analysis.readings.get('oldbath').value)
+  await page.click('[data-switch="shower"]')
+  await page.click('[data-switch="showerOld"]')
+  await page.waitForFunction(() => {
+    const s = window.readEnhancements().state
+    return s.env.shower && s.env.showerOld
+  })
+  await page.waitForTimeout(350)
+  assert.equal(await page.locator('[data-switch="shower"]').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('[data-switch="showerOld"]').getAttribute('aria-pressed'), 'true')
+  assert.ok(await page.evaluate(() => window.readEnhancements().scene.analysis.readings.get('oldbath').value) > before)
+  await page.click('[data-window="living"]')
+  await page.waitForFunction(() => window.readEnhancements().state.windowOpen)
+  assert.equal(await page.locator('[data-window="living"]').getAttribute('aria-pressed'), 'true')
+})
+
+test('安全页可在五个求助点之间切换', async () => {
+  await open()
+  await page.click('[data-mode="safety"]')
+  await page.waitForSelector('[data-assist]')
+  assert.deepEqual(await page.locator('[data-assist]').allTextContents(), ['老人房1床头', '老人房2床头', '老人房1卫生间', '老人房2卫生间', '老人浴室'])
+  await page.click('[data-assist="oldbath"]')
+  await page.waitForFunction(() => window.readEnhancements().state.assistPoint === 'oldbath')
+  assert.equal(await page.locator('#view-title').innerText(), '老人浴室视点')
+  assert.match(await page.locator('#content').innerText(), /老人浴室紧急呼叫器/)
+  await page.click('[data-assist="room1"]')
+  await page.waitForFunction(() => window.readEnhancements().state.assistPoint === 'room1')
+  assert.equal(await page.locator('#view-title').innerText(), '老人房2视点')
+})
+
+test('儿童房没有观影，睡眠定时结束后灯灭帘开', async () => {
+  await open()
+  await page.click('[data-mode="smart"]')
+  await page.click('[data-room="study"]')
+  assert.equal(await page.locator('[data-home="cinema"]').count(), 0)
+  await page.click('[data-home="sleep"]')
+  await page.waitForSelector('#sleep-timer:not([hidden])')
+  await page.click('[data-sleep="30"]')
+  await page.waitForFunction(() => Boolean(window.readEnhancements().state.sleepTimers?.study))
+  await page.evaluate(() => {
+    const { state } = window.readEnhancements()
+    state.sleepTimers.study = Date.now() - 1
+  })
+  await page.waitForFunction(() => window.readEnhancements().state.sleepTimers === undefined)
+  await page.waitForFunction(() => {
+    const { state } = window.readEnhancements()
+    const light = state.lights?.study
+    return state.roomModes.study === 'sleep' && light?.brightness === 0 && light?.curtain === 100
+  })
+  assert.equal(await page.locator('#light-value').innerText(), '0%')
+  assert.equal(await page.locator('#curtain-value').innerText(), '100%')
+  assert.match(await page.locator('#sleep-status').innerText(), /灯灭帘开/)
+})
+
+test('主卧观影使用西墙可收起幕布与东墙投影仪', async () => {
+  await open()
+  await page.click('[data-mode="smart"]')
+  await page.click('[data-room="primary"]')
+  const reading = () => page.evaluate(() => {
+    const { scene } = window.readEnhancements()
+    const screen = scene.roomLights.find(room => room.id === 'primary').screen
+    const projector = scene.model.getObjectByName('PrimaryProjector')
+    return { visible: screen?.visible, x: screen ? Number(screen.position.x.toFixed(3)) : null, projector: Boolean(projector) }
+  })
+  assert.deepEqual(await reading(), { visible: false, x: 2.255, projector: true })
+  await page.click('[data-home="cinema"]')
+  await page.waitForFunction(() => window.readEnhancements().scene.roomLights.find(room => room.id === 'primary').screen.visible)
+  assert.deepEqual(await reading(), { visible: true, x: 2.255, projector: true })
+})
+
+test('舒适页分为局部分析与空间分析，温度面板提供十扇窗的独立药丸开关', async () => {
+  await open()
+  await page.click('[data-mode="comfort"]')
+  assert.deepEqual(await page.locator('#content .panel-section > .category-heading h2').allTextContents(), ['局部分析', '空间分析'])
+  assert.deepEqual(await page.locator('#local-analysis .analysis-item > h3, #local-analysis .analysis-item .section-label h3').allTextContents(),
+    ['模拟时间', '室外天气', '自然通风', '空气分析'])
+  assert.equal(await page.locator('#air-analysis [data-layer]').count(), 4)
+  assert.equal(await page.locator('#spatial-analysis [data-layer]').count(), 4)
+  await page.click('#air-analysis [data-layer="temperature"]')
+  await page.waitForSelector('#analysis [data-window="room2"]')
+  assert.equal(await page.locator('#analysis [data-window]').count(), 10)
+  assert.deepEqual(await page.evaluate(() => [...window.readEnhancements().scene.extraWindows.keys()].sort()),
+    ['bath', 'primary', 'room1', 'room2', 'room3', 'room4', 'room7', 'study'])
+  assert.equal(await page.locator('#analysis .pill-switch[data-window]').count(), 10)
+  assert.equal(await page.locator('#analysis .pill-switch[data-switch]').count(), 2)
+  await page.click('#analysis [data-window="room2"]')
+  await page.waitForFunction(() => window.readEnhancements().state.windows.room2 === true)
+  await page.waitForFunction(() => {
+    const opening = window.readEnhancements().scene.extraWindows.get('room2')
+    return opening && Math.abs(opening.object.rotation[opening.axis]) > .1
+  })
+  assert.equal(await page.locator('#analysis [data-window="room2"]').getAttribute('aria-pressed'), 'true')
+
+  await page.click('#close-field')
+  await page.click('[data-mode="comfort"]')
+  await page.click('#air-analysis [data-layer="particles"]')
+  await page.waitForSelector('#analysis [data-window="living"]')
+  assert.equal(await page.locator('#analysis [data-window]').count(), 2)
+})
+
+test('老人求助自动隐藏屋顶，两个老人卫求助点已移到东墙', async () => {
+  await open()
+  await page.click('[data-mode="safety"]')
+  await page.click('[data-incident="assistance"]')
+  await page.waitForFunction(() => window.readEnhancements().state.roofHidden)
+  assert.equal(await page.locator('#section').getAttribute('aria-pressed'), 'false')
+  assert.deepEqual(await page.evaluate(() => {
+    const { scene } = window.readEnhancements()
+    return { roof: scene.deck.get('Roof').visible, south: scene.deck.get('SouthFacade').visible }
+  }), { roof: false, south: true })
+  const positions = await page.evaluate(() => {
+    const { scene } = window.readEnhancements()
+    scene.model.updateMatrixWorld(true)
+    const at = name => {
+      const object = scene.model.getObjectByName(name)
+      return object ? { x: Number(object.matrixWorld.elements[12].toFixed(2)), z: Number(object.matrixWorld.elements[14].toFixed(2)) } : null
+    }
+    return { room2: at('Room2_elder_call_panel'), room3: at('Room3_elder_call_panel') }
+  })
+  assert.deepEqual(positions, { room2: { x: -5.1, z: -1.5 }, room3: { x: -5.1, z: .85 } })
+  await page.click('[data-assist="room2"]')
+  await page.waitForFunction(() => window.readEnhancements().state.assistPoint === 'room2')
+  assert.equal(await page.locator('#view-title').innerText(), '老人房1卫视点')
+  await page.click('[data-assist="room3"]')
+  await page.waitForFunction(() => window.readEnhancements().state.assistPoint === 'room3')
+  assert.equal(await page.locator('#view-title').innerText(), '老人房2卫视点')
+})
+
+test('五个呼叫器各自定位，待处理与处理中都不能改写报警来源', async () => {
+  await open()
+  await page.click('[data-mode="safety"]')
+  const points = {
+    oldbath: 'OldBathCallStation', room1: 'Room1BedsideControl', room2: 'Room2ElderCall',
+    room3: 'Room3ElderCall', room4: 'CallButton',
+  }
+  for (const [id, node] of Object.entries(points)) {
+    const button = page.locator('[data-assist="' + id + '"]')
+    const label = await button.textContent()
+    await button.click()
+    assert.equal(await page.locator('#alert-state').textContent(), '正常')
+    await page.click('#trigger-alert')
+    for (const status of ['报警待处理', '处理中']) {
+      assert.equal(await page.locator('#alert-state').textContent(), status)
+      assert.equal(await page.locator('[data-assist]:disabled').count(), 4)
+      await page.evaluate(() => {
+        // 绕过 disabled 派发冒泡事件，验证处理函数也保护来源。
+        document.querySelector('[data-assist]:disabled').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      })
+      assert.equal(await page.locator('#device-detail h2').textContent(), label + '紧急呼叫器')
+      assert.equal(await page.locator('#badge-name').textContent(), label + '紧急呼叫器')
+      assert.deepEqual(await page.evaluate(() => {
+        const {scene, state} = window.readEnhancements()
+        return [state.assistPoint, scene.outlined.name, scene.roomMaps.get(state.assistPoint).visible]
+      }), [id, node, true])
+      await page.click(status === '报警待处理' ? '#confirm-alert' : '#clear-alert')
+    }
+    assert.equal(await page.locator('[data-assist]:disabled').count(), 0)
+  }
 })

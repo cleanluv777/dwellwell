@@ -49,9 +49,18 @@ export class Resident extends THREE.Group {
 
     const plate = new THREE.Box3().setFromObject(button)
     const center = plate.getCenter(new THREE.Vector3())
-    this.rotation.y = -Math.PI / 2 - .15
-    const tip = new THREE.Vector3(-.16, 1.039, .60).applyQuaternion(this.quaternion)
-    this.position.set(plate.max.x - tip.x, .161, center.z - tip.z)
+    const size = plate.getSize(new THREE.Vector3())
+    if (size.x <= size.z) {
+      // West/east wall plate: stand in front of the +X face.
+      this.rotation.y = -Math.PI / 2 - .15
+      const tip = new THREE.Vector3(-.16, 1.039, .60).applyQuaternion(this.quaternion)
+      this.position.set(plate.max.x - tip.x, .161, center.z - tip.z)
+    } else {
+      // North/south wall plate: stand in front of the +Z face.
+      this.rotation.y = Math.PI - .15
+      const tip = new THREE.Vector3(-.16, 1.039, .60).applyQuaternion(this.quaternion)
+      this.position.set(center.x - tip.x, .161, plate.max.z - tip.z)
+    }
     this.updatePose(false, 0, 0)
   }
 

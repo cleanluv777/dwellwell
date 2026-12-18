@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-const pool = { x: -5.43, z: 7.70, width: 5.7, depth: 2.52 }
+const pool = { x: -5.43, z: -11.70, width: 5.8, depth: 2.7 }
 
 export class Rain {
   readonly drops: THREE.LineSegments
@@ -11,9 +11,9 @@ export class Rain {
   constructor() {
     while (this.seeds.length < 1500) {
       const x = THREE.MathUtils.randFloat(-14, 14)
-      const z = THREE.MathUtils.randFloat(-7.5, 12.5)
-      const villa = Math.abs(x) < 7.19 && z > -4.85 && z < 4.85
-      const garage = x > 6.34 && x < 11.18 && z > -2.64 && z < 4.42
+      const z = THREE.MathUtils.randFloat(-14.0, 10.5)
+      const villa = Math.abs(x) < 7.19 && z > -6.20 && z < 6.20
+      const garage = x > 7.50 && x < 11.90 && z > -2.40 && z < 4.10
       if (!villa && !garage) this.seeds.push({ x, z, phase: Math.random(), size: THREE.MathUtils.randFloat(.20, .48) })
     }
     const geo = new THREE.BufferGeometry()
@@ -89,8 +89,8 @@ export class Smoke {
     if (!this.group.visible) return
     for (const [i, puff] of this.puffs.entries()) {
       const age = (seconds * .33 + i / this.puffs.length) % 1
-      puff.position.set(6.02 - age * .52 + Math.sin(i * 2.4 + age * 2) * age * .18,
-        1.11 + age * 1.54, 2.88 + Math.cos(i * 2 + age * 3) * age * .38)
+      puff.position.set(-2.20 - age * .52 + Math.sin(i * 2.4 + age * 2) * age * .18,
+        1.11 + age * 1.54, -5.20 + Math.cos(i * 2 + age * 3) * age * .38)
       puff.scale.setScalar(.16 + age * .76)
       puff.material.opacity = (1 - age) * Math.min(1, age * 13) * this.opacity * .83
     }

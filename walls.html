@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#18352d">
+    <title>DwellWell · 新户型墙体阶段</title>
+    <link rel="icon" href="./favicon.png" type="image/png">
+  </head>
+  <body>
+    <div id="scene" aria-label="新户型三维墙体模型"></div>
+    <div id="room-labels" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <div>
+          <strong>DwellWell · 新户型墙体阶段</strong>
+          <small>14.0 × 12.1m · 15 个空间 · 净高约 2.8m · 本地 1.4.0</small>
+        </div>
+      </div>
+      <a class="legacy-link" href="./">旧主界面</a>
+    </header>
+
+    <aside class="view-panel" aria-label="视角控制">
+      <div class="panel-label">视角</div>
+      <div class="views" role="group" aria-label="预设视角">
+        <button type="button" data-view="walls" class="active">墙体</button>
+        <button type="button" data-view="exterior">外观</button>
+        <button type="button" data-view="plan">平面</button>
+        <button type="button" data-view="entry">北入口</button>
+        <button type="button" data-view="pool">泳池</button>
+        <button type="button" data-view="room1">老人房2</button>
+        <button type="button" data-view="room2">老人房1卫</button>
+        <button type="button" data-view="room3">老人房2卫</button>
+        <button type="button" data-view="room4">老人房1</button>
+        <button type="button" data-view="oldbath">老人浴室</button>
+        <button type="button" data-view="room5_1">厨房</button>
+        <button type="button" data-view="room5_2">玄关</button>
+        <button type="button" data-view="room5_3">餐厅</button>
+        <button type="button" data-view="room5_4">客厅</button>
+        <button type="button" data-view="room6">储物间</button>
+        <button type="button" data-view="room7">儿童房卫</button>
+        <button type="button" data-view="room8">儿童房</button>
+        <button type="button" data-view="room9_11">主人区</button>
+        <button type="button" data-view="room10">主卧卫</button>
+        <button type="button" data-view="room11">主卧</button>
+      </div>
+      <label class="check"><input id="roof-toggle" type="checkbox"> <span>显示屋顶</span></label>
+      <label class="check"><input id="label-toggle" type="checkbox" checked> <span>房间编号</span></label>
+      <div class="bearing"><b>北 ↑</b> 入口朝北，面向泳池 / 庭院</div>
+      <div class="furnished">已布置：1–4、5-1～5-4、6–11、老人浴室</div>
+      <p class="hint">拖动旋转 · 滚轮缩放 · 右键或双指平移</p>
+    </aside>
+
+    <footer id="footer">
+      <span>1–4、5-1～5-4、6–11 号房和老人浴室均已布置；其他设备与旧交互暂未接入。</span>
+      <span>本地工程，未上传</span>
+    </footer>
+
+    <div id="loading" role="status"><span></span><p>正在载入墙体模型…</p></div>
+    <script type="module" src="/src/walls-viewer.ts"></script>
+  </body>
+</html>

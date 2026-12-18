@@ -3,8 +3,8 @@ export type Rect = [number,number,number,number]
 export type Point = {x:number,z:number}
 export type Blocked = (x:number,z:number)=>boolean
 // 水域为 L 形，台阶西北角只允许在上岸动画中穿过。
-const steps={x:-6.69,z:7.72}
-export const poolBlocked:Blocked=(x,z)=>x< -7.72||x> -3.21||z<6.99||z>8.45||x<steps.x&&z<steps.z
+const steps={x:-6.69,z:-11.68}
+export const poolBlocked:Blocked=(x,z)=>x< -8.58||x> -2.28||z< -13.28||z> -10.12||x<steps.x&&z<steps.z
 
 export function swimRoute(start:Point,end:Point){
   if(poolBlocked(start.x,start.z)||poolBlocked(end.x,end.z))return null
@@ -13,7 +13,7 @@ export function swimRoute(start:Point,end:Point){
   return [end]
 }
 export const radius=.226
-export const spawn = {x:2.44,z:5.96,yaw:Math.PI}
+export const spawn = {x:1.20,z:-5.25,yaw:0}
 export const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v)) // 先限制上界，再限制下界。
 export const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z) // 两轴位移的欧氏长度。
 export const mix=(a:number,b:number,t:number)=>a+(b-a)*t
@@ -25,40 +25,29 @@ export function intersects(x:number,z:number,rect:Rect,r:number){
   // 求矩形上最近点，用距离平方和人物半径平方比较，允许从圆角侧滑过。
   return (x-clamp(x,rect[0],rect[2]))**2+(z-clamp(z,rect[1],rect[3]))**2<r*r
 }
-export const garage:Rect=[7.27,3.68,10.17,3.84]
+export const garage:Rect=[8.27,3.68,11.17,3.84]
 export function blocked(boxes:Rect[],x:number,z:number,closed:boolean,r:number) {
-  if(x< -11.35||x>11.35||z< -5.36||z>9.93||closed&&intersects(x,z,garage,r))return true
+  if(x< -11.50||x>11.50||z< -13.55||z>9.95||closed&&intersects(x,z,garage,r))return true
   for(const b of boxes)if(intersects(x,z,b,r))return true
   return false
 }
-export const panelStand:Rect=[-1.91,.69,-1.55,.77]
-export const openDoors:Rect[]=[[2.14,-1.59,2.20,-.68],[4.83,-1.57,4.89,-.68]]
+export const panelStand:Rect=[-99,-99,-99,-99]
+export const openDoors:Rect[]=[]
 export const extras:Rect[]=[
-  [-7.8,3.17,-6.85,4.12],[-10.68,-3.34,-8.64,5.47],[-1.8,6.96,.97,9.29],[-2.17,6.26,-2.09,8.59],
-  [-2.58,5.89,-2.38,6.09],[-8.43,9.38,-8.19,9.59],[-7.76,9.14,-7.09,10],[-6.53,9.14,-5.87,10],
-  [-10.2,7.4,-9.88,7.72],[10.34,-4.36,10.66,-4.04],[10.82,8.72,11.14,9.04],
-  [-7.84,-1.01,-7.44,-.61],[-7.84,1.15,-7.44,1.55],[-6.28,3.5,-5.84,3.94],[1.19,3.65,1.49,3.95],
-  [1.39,4.84,1.53,4.98],[3.39,4.84,3.53,4.98],...openDoors,
-  [1.47,1.39,1.98,1.91],[1.47,2.39,1.98,2.91],[3.37,1.39,3.88,1.91],[3.37,2.39,3.88,2.91],
-  [-5.94,-3.51,-5.51,-3.03],[-3.51,-3.51,-3.08,-3.03],[-1.87,-3.53,-1.44,-3.05],
-  [.0,-3.53,.42,-3.05],[.49,-2.1,.89,-1.69],[2.27,-2.66,2.67,-2.24],[2.82,-3.9,2.89,-3.12],
-  [4.93,-3.73,5.53,-3.06],panelStand,[3.42,-3.76,3.98,-3.12]
+  [-10.68,-3.34,-8.64,5.47],[-1.8,6.96,.97,9.29],
+  [-10.25,2.1,-9.35,2.95],
 ]
 export function entryLeaf(open:number):Rect {
   // 门沿 +Z 展开，闭合时绕 Y 轴转向 -X；扫掠期间保守封闭包围矩形。
   const t=open*Math.PI/2
-  return [3.065-1.28*Math.cos(t),4.06,3.145,4.14+1.28*Math.sin(t)] // 轴向投影给出门扇外缘。
+  return [.70,-6.08,.70+1.0*Math.cos(t),-6.0+1.0*Math.sin(t)]
 }
 export function ground(x:number,z:number){
-  if(inside(x,z,[1.8,3.98,3.1,4.22]))return .181
-  if(inside(x,z,[-1.66,1.32,1.54,3.6])||inside(x,z,[2.04,-1.75,2.8,-1.21]))return .193
-  if(inside(x,z,[1.81,-3.92,2.83,-3]))return .224
-  if(inside(x,z,[-3.115,-.16,1.04,.32]))return .184
-  if(inside(x,z,[-6.66,-4.1,6.66,4.18]))return .161
-  if(inside(x,z,[6.6,-2.16,10.8,3.88]))return .131
-  if(inside(x,z,[-7.14,4.15,2.46,5.59])||inside(x,z,[1.68,4.41,3.18,10])||inside(x,z,[6.73,3.8,10.57,10]))return .107
-  if(inside(x,z,[-8.98,5.47,-1.75,9.94]))return .074
-  return 0
+  if(inside(x,z,[-6.92,-5.90,6.92,5.90]))return .161
+  if(inside(x,z,[7.60,-2.19,11.80,3.89]))return .131
+  if(inside(x,z,[-9.1,-9.2,3.1,-6.0]))return .10
+  if(inside(x,z,[-9.0,-14.5,2.5,-9.2]))return .074
+  return .10
 }
 
 export function segment(a:Point,b:Point,test:Blocked){

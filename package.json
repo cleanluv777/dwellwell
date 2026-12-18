@@ -19,7 +19,8 @@
     "model": "python scripts/build_models.py",
     "model:adult": "python scripts/build_models.py adult",
     "model:props": "python scripts/build_models.py props",
-    "model:house": "python scripts/build_models.py house"
+    "model:house": "python scripts/build_models.py house",
+    "model:walls": "python scripts/build_models.py walls"
   },
   "dependencies": {
     "three": "0.187.0"

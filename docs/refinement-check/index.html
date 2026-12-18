@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DwellWell 细化需求核对 · 15 空间新户型</title>
+<style>
+:root{--ink:#17352d;--muted:#61736b;--line:#d9e4dd;--bg:#f4f7f3;--card:#fff;--green:#2f6f55;--amber:#8a5a20}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","Segoe UI",sans-serif;line-height:1.6}
+.wrap{max-width:1320px;margin:0 auto;padding:32px 24px 70px}
+header{background:linear-gradient(135deg,#17352d,#2e5f49);color:#f4fbf6;border-radius:18px;padding:28px 30px;box-shadow:0 10px 30px #1d483326}
+h1{margin:0 0 6px;font-size:28px}header p{margin:0;color:#cfe2d7;font-size:14px}
+.badges{display:flex;flex-wrap:wrap;gap:9px;margin-top:17px}.badge{background:#ffffff18;border:1px solid #ffffff35;border-radius:999px;padding:6px 12px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 17px}.stat b{display:block;font-size:22px;color:var(--green)}.stat span{font-size:13px;color:var(--muted)}
+h2{font-size:20px;margin:32px 0 12px}.table{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 14px;border-bottom:1px solid #e7eee9;font-size:14px;vertical-align:top}th{background:#edf5ef;color:#315442;font-weight:600}tr:last-child td{border-bottom:0}
+.ok{color:#2f7a57;font-weight:600}.wait{color:var(--amber);font-weight:600}
+.gallery{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:14px}.shot{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}.shot img{display:block;width:100%;height:auto;border-radius:9px;border:1px solid #e1ebe4}.shot figcaption{font-size:13px;color:var(--muted);margin-top:8px}
+.note{background:#fff8e8;border:1px solid #eedcb7;border-radius:12px;padding:14px 16px;color:#6d5628;font-size:14px;margin-top:16px}
+.tests{display:grid;grid-template-columns:1fr 1fr;gap:10px}.test{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;display:flex;justify-content:space-between;gap:10px}.test b{color:#2f7a57}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.links a{display:inline-block;background:#e7f1ea;color:#275a42;text-decoration:none;border-radius:9px;padding:9px 14px;font-size:14px}
+footer{margin-top:28px;color:var(--muted);font-size:12px}
+@media(max-width:900px){.grid,.gallery,.tests{grid-template-columns:1fr}.wrap{padding:18px 12px 40px}}
+</style></head><body><div class="wrap">
+<header>
+  <h1>DwellWell 细化需求核对 · 15 空间新户型</h1>
+  <p>本地工程 local/new-house-walls · 仅本地查看，未提交、未上传</p>
+  <div class="badges">
+    <span class="badge">6/6 模式</span><span class="badge">15 空间</span><span class="badge">24 视点 · 主菜单 10</span>
+    <span class="badge">3 个实体传感器</span><span class="badge">2 路独立淋浴</span><span class="badge">5 个求助点</span><span class="badge">4 种标准天气</span>
+  </div>
+</header>
+<div class="grid">
+  <div class="stat"><b>5 个</b><span>安全求助点可在界面切换，房间/视点/报警位置同步</span></div>
+  <div class="stat"><b>2 路</b><span>主卫淋浴与老人浴室淋浴可分别或同时打开</span></div>
+  <div class="stat"><b>3 个</b><span>自动照明传感器改到储物间、厨房、老人浴室</span></div>
+  <div class="stat"><b>10 项</b><span>总览视点下拉菜单由 20 项精简到 10 项</span></div>
+</div>
+
+<h2>逐项核对</h2>
+<div class="table"><table><thead><tr><th style="width:24%">需求</th><th>结果</th><th style="width:12%">状态</th></tr></thead><tbody>
+<tr><td>厨房的门删掉</td><td>已逐件检查厨房模型：厨房内只有冰箱双开门、下柜门/吊柜门（都是家电和橱柜本体的一部分），没有独立的厨房门扇。厨房视角（墙体页）右上方能看到的那扇木门是儿童房 8 的西墙门，不在厨房内部。<b>按“没有就不删”处理，本轮未改建模</b>。</td><td class="ok">已核查</td></tr>
+<tr><td>空间分析相对湿度</td><td>环境设备新增“老人浴室淋浴”，与“主卫淋浴”是独立开关，可同时开启；湿度/温度模型分别向两个卫生间写入局部水汽/热量源。</td><td class="ok">完成</td></tr>
+<tr><td>空间分析加窗户开关</td><td>舒适页的空间分析面板内新增客厅南窗、厨房北窗按钮；温度、湿度、PM2.5 与活动图层都读取同一组开关。</td><td class="ok">完成</td></tr>
+<tr><td>舒适包含空间分析</td><td>舒适页保留模拟时间、天气、客厅采光测试、自然通风；新增“空间分析”入口，可进入温度/湿度/PM2.5/活动图层，图层内显示实时开关、时间、天气和房间均值。</td><td class="ok">完成</td></tr>
+<tr><td>总览图层只看标准状态</td><td>总览打开气候图层时改为“空间分析 · 标准状态”：不显示实时开窗/淋浴/时间/对比/房间详情；按天气使用固定标准态。舒适页仍使用实时状态。</td><td class="ok">完成</td></tr>
+<tr><td>标准天气的窗/帘状态</td><td>四种天气的标准窗/帘开合已写入“模拟方法与数据范围”，如下表。</td><td class="ok">完成</td></tr>
+<tr><td>主卧电视改投影</td><td>删除旧北墙电视；西墙对面新增可收起幕布（幕布面仅观影时显示，外壳常驻），东墙南侧近窗角落新增投影仪主体；主卧观影模式与观影视点同步改为朝西墙幕布。</td><td class="ok">完成</td></tr>
+<tr><td>睡眠窗帘与定时</td><td>睡眠模式灯灭、帘闭；新增 30/60/90 分钟定时与关闭定时。定时到期后灯保持关闭，窗帘打开；其余模式切换会清除该房间计时。</td><td class="ok">完成</td></tr>
+<tr><td>自动照明传感器搬离三间房</td><td>存在感应改为储物间、厨房、老人浴室 3 个实体传感器；自动照明只驱动这三间房的感应灯，不再熄灭客厅/主卧/儿童房主灯。用电同步计入感应灯。</td><td class="ok">完成</td></tr>
+<tr><td>儿童房删掉观影</td><td>儿童房房间模式不再出现观影；全屋观影时儿童房自动落到节能，不进入观影。</td><td class="ok">完成</td></tr>
+<tr><td>房间模式板块排版</td><td>顺序为：全屋场景 → 存在感应 → 选择房间 → 房间模式 → 该房间设备和数据；环境设备并入最后一个板块。</td><td class="ok">完成</td></tr>
+<tr><td>安全求助切换 5 点</td><td>安全页新增 5 个求助点按钮：老人房1床头、老人房2床头、老人房1卫生间、老人房2卫生间、老人浴室；切换后事件名、房间标签、报警位置、相机视点同步。</td><td class="ok">完成</td></tr>
+<tr><td>总览视点太多</td><td>视点下拉菜单由 20 项精简到 10 项（室外总览、外观、户型俯视、三维剖视、客厅、主卧、儿童房、老人房1、厨房、车库）；其余视点保留给模式/快捷入口。全部视点仍为 24 个。</td><td class="ok">完成</td></tr>
+</tbody></table></div>
+
+<h2>标准状态表（写入模拟方法与数据范围）</h2>
+<div class="table"><table><thead><tr><th>天气</th><th>时间</th><th>客厅南窗</th><th>厨房北窗</th><th>客厅窗帘</th><th>主卧窗帘</th><th>儿童房窗帘</th></tr></thead><tbody>
+<tr><td>晴天</td><td>12:00</td><td>开</td><td>开</td><td>60%</td><td>70%</td><td>70%</td></tr>
+<tr><td>多云</td><td>12:00</td><td>开</td><td>开</td><td>82%</td><td>82%</td><td>82%</td></tr>
+<tr><td>阴天</td><td>12:00</td><td>关</td><td>关</td><td>90%</td><td>90%</td><td>90%</td></tr>
+<tr><td>雨天</td><td>12:00</td><td>关</td><td>关</td><td>30%</td><td>35%</td><td>35%</td></tr>
+</tbody></table></div>
+<div class="note">标准状态的环境设备全部关闭；其余固定窗和窗帘保持模型初始状态。总览图层使用上表；舒适页使用当前房间/设备开关。房间值由窗、天气、时间与房间内设备共同估算。</div>
+
+<h2>关键画面</h2>
+<div class="gallery">
+  <figure class="shot"><img src="smart-live.png" alt="智慧面板新顺序与三个传感器"><figcaption>智慧面板：全屋场景 → 存在感应 → 选择房间 → 房间模式 → 该房间设备和数据；传感器改为储物间/厨房/老人浴室。</figcaption></figure>
+  <figure class="shot"><img src="smart.png" alt="儿童房睡眠定时"><figcaption>儿童房无观影；睡眠模式灯灭帘闭，可设置 30/60/90 分钟定时，截图显示 29:59 倒计时。</figcaption></figure>
+  <figure class="shot"><img src="comfort-layer.png" alt="舒适页空间分析双淋浴"><figcaption>舒适页的湿度空间分析：主卫淋浴与老人浴室淋浴可同时开启，客厅/厨房南窗北窗按钮也在这里。</figcaption></figure>
+  <figure class="shot"><img src="overview-layer.png" alt="总览标准状态温度图层"><figcaption>总览温度图层：标准状态、12:00、固定窗户/窗帘；面板不再显示实时开窗、淋浴和房间详情，方法表随图层展开。</figcaption></figure>
+  <figure class="shot"><img src="safety-oldbath.png" alt="安全页老人浴室求助点"><figcaption>安全页 5 个求助点可切换；当前为老人浴室，相机、事件名和高亮位置同步。</figcaption></figure>
+  <figure class="shot"><img src="primary-cinema.png" alt="主卧西墙投影幕布"><figcaption>主卧观影：西墙可收起幕布、北墙 TV 已移除；投影仪位于东墙靠窗角落（幕布/外壳节点见模型脚本）。</figcaption></figure>
+  <figure class="shot"><img src="sensor-plan.png" alt="存在感应平面图"><figcaption>户型俯视下检查三个传感器房间；储物间设为无人后自动感应灯熄灭，另外两间保持有人。</figcaption></figure>
+  <figure class="shot"><img src="kitchen.png" alt="厨房视点"><figcaption>主应用厨房视点为冰箱近景；厨房内没有独立门扇。</figcaption></figure>
+  <figure class="shot"><img src="walls-kitchen.png" alt="墙体查看页厨房视角"><figcaption>墙体查看页的厨房视角：右上方木门属于儿童房 8 西墙（标签 8 在旁），不是厨房内部门。</figcaption></figure>
+</div>
+
+<h2>自动化回归</h2>
+<div class="tests">
+  <div class="test"><span>npm test</span><b>42 / 42</b></div>
+  <div class="test"><span>npm run test:life</span><b>35 / 35</b></div>
+  <div class="test"><span>npm run test:walk</span><b>19 / 19</b></div>
+  <div class="test"><span>npm run test:ui</span><b>16 / 16</b></div>
+  <div class="test"><span>npm run build</span><b>通过</b></div>
+  <div class="test"><span>walls-viewer</span><b>errors: []</b></div>
+</div>
+<div class="note">测试覆盖了双淋浴独立开关、总览标准态/舒适实时态、五个求助点、睡眠定时到期灯灭帘开、儿童房无观影、传感器自动灯、主卧幕布显隐与旧版存档迁移。旧版 1.4.0 对照页与上一轮报告见下方链接。</div>
+<div class="links">
+  <a href="http://127.0.0.1:4173/" target="_blank">打开新版应用</a>
+  <a href="http://127.0.0.1:4173/walls.html" target="_blank">打开墙体查看页</a>
+  <a href="http://127.0.0.1:4176/" target="_blank">打开旧版 1.4.0 对照</a>
+  <a href="../integration-check/index.html">上一轮 15 空间集成报告</a>
+</div>
+<footer>本地生成 · 截图 1440×1000 · 分支 local/new-house-walls · 不提交、不上传</footer>
+</div></body></html>

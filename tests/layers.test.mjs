@@ -28,6 +28,11 @@ test('淋浴、排风和窗边降雨影响湿度，结果不超过 100%', () => 
   assert.ok(at({shower:true,vent:true})<at({shower:true}))
   assert.ok(sample('bath','humidity',{shower:true},{weather:'rain',rainfall:32})(2.32,-3.46)<=100)
   assert.ok(sample('living','humidity',{},{weather:'rain'})(-3.4,3.7)>sample('living','humidity')(-3.4,3.7))
+  const old = opts => sample('oldbath','humidity',opts)(-4.1,-.7)
+  assert.ok(old({showerOld:true})>old({}))
+  assert.ok(old({showerOld:true,vent:true})<old({showerOld:true}))
+  const both = sample('oldbath','humidity',{shower:true,showerOld:true})(-4.1,-.7)
+  assert.equal(both, old({showerOld:true}))
 })
 
 test('厨房烹饪与烟雾影响浓度，油烟机与客厅净化降低相应读数', () => {
@@ -54,12 +59,12 @@ test('活动分组与停留总数一致，空房间不生成热斑', () => {
     assert.equal(all.length,Object.keys(family).reduce((n,member)=>n+roomStops(room.id,member).length,0))
   }
   assert.equal(roomStops('living','all').reduce((t,p)=>t+p.seconds,0),404)
-  assert.equal(sample('kitchen','activity',{member:'child'})(5,2.5),0)
-  assert.ok(sample('living','activity',{member:'adult'})(-2.5,2.6)>65)
+  assert.equal(sample('kitchen','activity',{member:'child'})(-1,-4.5),0)
+  assert.ok(sample('living','activity',{member:'adult'})(-.688,3.614)>65)
 })
 
 test('房间累计时长按成员相加，局部热度不受时间和天气影响', () => {
-  for (const [member, expected] of Object.entries({all:872, senior:254, adult:374, child:244})) {
+  for (const [member, expected] of Object.entries({all:977, senior:254, adult:449, child:274})) {
     const settings = scenario(initialState(), {...layerDefaults(), member}, 1)
     const total = rooms.reduce((sum, room) => sum + roomField(room,'activity',settings).total, 0)
     assert.equal(total, expected)
@@ -96,7 +101,7 @@ test('各成员路线与房间停留记录一致，轨迹点均落在对应房�
 })
 
 test('活动路线按成员保留停留时长，回放从首站出发并循环', () => {
-  for (const [member, expected] of Object.entries({ senior: 254, adult: 374, child: 244 })) {
+  for (const [member, expected] of Object.entries({ senior: 254, adult: 449, child: 274 })) {
     const route = activityRoute(member)
     assert.ok(route.length > 1)
     assert.equal(route.reduce((sum, stop) => sum + stop.seconds, 0), expected)
@@ -119,5 +124,17 @@ test('活动路线按成员保留停留时长，回放从首站出发并循环',
       assert.ok(Number.isFinite(sample.x) && Number.isFinite(sample.z))
       assert.ok(sample.progress >= 0 && sample.progress < 1)
     }
+  }
+})
+
+test('活动路线覆盖各成员指定的房间', () => {
+  const expected = {
+    senior: ['hall', 'living', 'dining', 'room4', 'oldbath'],
+    adult: ['hall', 'living', 'dining', 'kitchen', 'room9', 'bath', 'primary'],
+    child: ['hall', 'service', 'dining', 'living', 'study', 'room7'],
+  }
+  for (const [member, roomsExpected] of Object.entries(expected)) {
+    const covered = new Set(activityRoute(member).map(stop => stop.room))
+    for (const room of roomsExpected) assert.ok(covered.has(room), `${member} 未覆盖 ${room}`)
   }
 })

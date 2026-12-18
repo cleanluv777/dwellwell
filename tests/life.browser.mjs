@@ -60,13 +60,12 @@ test('Edge · 生活入口、键鼠、菜单、存档、图层、反复进出及
     await wait(()=>inspectHome().life.camera.distance<2.8)
     await press('r')
     await page.keyboard.down('w') // 向正门行走。
-    await wait(()=>inspectHome().life.p.z<5.45)
+    await wait(()=>inspectHome().life.p.z>-5.0)
     await shot('Walk')
     await shot('Walk-next')
-    await wait(()=>inspectHome().life.p.z<4.33)
+    await wait(()=>inspectHome().life.p.z>-4.4)
     await shot('Door')
     await page.keyboard.up('w') // 松开前进键。
-    await wait(()=>inspectHome().life.p.z<4.1)
     await press('Escape');await wait(()=>inspectHome().state.paused&&!document.pointerLockElement)
     const minute=await read(()=>inspectHome().life.p.minute)
     await delay(380);equal(await read(()=>inspectHome().life.p.minute),minute)
@@ -171,54 +170,55 @@ function repair(title,run){
 
 repair('出生点到门、途中取消、绕障入座逐帧同步',async({enter,read,press,wait,place,eq,ok})=>{
   await enter()
-  await wait(()=>inspectHome().life.target?.id==='front')
+  await wait(()=>inspectHome().life.target?.id==='back')
   await read(()=>{
-    const l=inspectHome().life,tick=l.tick.bind(l) // 保留原始帧更新及接收对象。
+    const l=inspectHome().life,tick=l.tick.bind(l)
     const xy=v=>[v.x,v.z]
     window.framesLog=[]
     window.captureFrame=()=>{
       const j=l.behavior.job
       return {phase:j?.phase,p:xy(l.p),root:xy(l.stage.actor.root.position),focus:xy(l.stage.focus),
-        trail:xy(l.p.today.trail.at(-1)),turns:j?.path.length} // 最近一个实际采样点。
+        trail:xy(l.p.today.trail.at(-1)),turns:j?.path.length}
     }
     l.tick=dt=>{
       tick(dt)
-      framesLog.push({...captureFrame(),dt}) // 每次真实渲染更新后采集，包含对齐和取消帧。
+      framesLog.push({...captureFrame(),dt})
     }
   })
   const start=await read(()=>captureFrame())
-  eq(start.p,[2.44,5.96])
+  eq(start.p,[1.2,-5.25])
+  await place('front',{x:1.2,z:-7.6})
+  const approachStart=await read(()=>{const p=inspectHome().life.p;return [p.x,p.z]})
+  await read(()=>{framesLog.length=0})
   await press('e');await press('1')
-  await wait(()=>inspectHome().life.p.z<5.58)
+  await wait(()=>inspectHome().life.p.z>-7.02)
   await press('e')
   await wait(()=>!inspectHome().life.behavior.job&&framesLog.at(-1).phase===undefined)
-  const cancelled=await read(()=>framesLog.splice(0)) // 取出本次观测并清空。
-  const middle=cancelled.filter(f=>f.phase==='approach') // 选出取消前所有行走帧。
-  console.log('入户门 开始/途中/取消',start,middle[Math.floor(middle.length/2)],cancelled.at(-1)) // 取中间帧和最后一帧。
-  ok(middle.length>1&&cancelled.at(-1).p[1]>4.62)
+  const cancelled=await read(()=>framesLog.splice(0))
+  const middle=cancelled.filter(f=>f.phase==='approach')
+  ok(middle.length>1&&cancelled.at(-1).p[1]>-7.6)
   const verify=(frames,initial)=>{
     let previous=initial
     for(const f of frames){
-      const step=Math.hypot(f.p[0]-previous[0],f.p[1]-previous[1]) // 前后两帧水平位移。
+      const step=Math.hypot(f.p[0]-previous[0],f.p[1]-previous[1])
       ok(step<=1.28*f.dt+1e-6,'自动走位超出本帧步长')
       previous=f.p
       for(const key of ['root','focus','trail']){
-        const d=Math.hypot(f.p[0]-f[key][0],f.p[1]-f[key][1]) // 玩家与各水平坐标的欧氏距离。
-        ok(d<=(key==='trail'?.220001:1e-6),JSON.stringify(f)) // 输出异常帧的完整坐标。
+        const d=Math.hypot(f.p[0]-f[key][0],f.p[1]-f[key][1])
+        ok(d<=(key==='trail'?.220001:1e-6),JSON.stringify(f))
       }
     }
   }
-  verify(cancelled,start.p)
+  verify(cancelled,approachStart)
   for(const id of ['front','sofa']){
-    if(id==='front')await press('r')
-    else await place('sofa',{x:1.207,z:2.071})
+    if(id==='front')await place('front',{x:1.2,z:-7.6})
+    else await place('sofa',{x:-1.0,z:3.25})
     await press('e');await read(()=>{framesLog.length=0});await press('1')
-    await wait(()=>framesLog.some(f=>f.phase==='align')) // 到达准备点后才能对齐。
-    const walk=await read(()=>framesLog.filter(f=>['approach','align'].includes(f.phase))) // 按阶段保留实际行走帧。
-    verify(walk,id==='front'?start.p:[1.207,2.071])
-    console.log('完整走位',id,walk.length,walk[0],walk.at(-1)) // 输出首尾帧核对终点。
-    ok(walk.length>2&&walk[0].turns>=(id==='sofa'?2:1))
-    eq(walk.at(-1).p,id==='front'?[2.28,4.62]:[-.1,1.98])
+    await wait(()=>framesLog.some(f=>f.phase==='align'))
+    const walk=await read(()=>framesLog.filter(f=>['approach','align'].includes(f.phase)))
+    verify(walk,id==='front'?[1.2,-7.6]:[-1.0,3.25])
+    ok(walk.length>1&&walk[0].turns>=1)
+    eq(walk.at(-1).p,id==='front'?[1.2,-6.9]:[-1.55,3.25])
     if(id==='front')await wait(()=>!inspectHome().life.behavior.job)
     else await wait(()=>inspectHome().life.p.rest?.action==='SitIdle')
   }
@@ -234,7 +234,7 @@ for(const [id,event,key] of [['stove','smoke','2'],['garage','garage','mouse'],[
       b.contact=(j,p,s)=>{if(j.action==='alarm')hits++;contact(j,p,s)}
     })
     for(let n=1;n<=2;n++){
-      await place(id,id==='stove'?{food:n===1?'empty':'raw',x:5.12}:id==='garage'?{z:4.8}:{})
+      await place(id,id==='stove'?{food:n===1?'empty':'raw'}:id==='garage'?{z:4.8}:{})
       if(id==='sensor'&&n===1)await click('#life-prompt')
       else await press('e')
       if(key==='mouse')await click('#life-menu [data-l=alarm]')
@@ -399,7 +399,7 @@ repair('损坏档保护、手动保存及电脑与游泳刷新恢复',async({pag
   eq(await read(()=>[inspectHome().life.behavior.job?.action,inspectHome().state.computer]),['UseComputer',true])
   await press('r');await place('pool');await press('e');await wait(()=>inspectHome().life.p.swimming)
   await saveReload();eq(await read(()=>inspectHome().life.p.swimming),true)
-  await read(()=>{const l=inspectHome().life;l.p.x=-6.68;l.p.z=7}) // 从台阶旁的合法水面开始。
+  await read(()=>{const l=inspectHome().life;l.p.x=-6.30;l.p.z=-11.4}) // 从新泳池台阶旁的合法水面开始。
   await press('e');await wait(()=>!inspectHome().life.p.swimming)
   eq(await read(()=>inspectHome().life.p.outfit),'Daily')
 })

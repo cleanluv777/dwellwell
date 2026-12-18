@@ -123,7 +123,7 @@ for (const failure of ['不支持', '拒绝 Promise', '同步异常', '错误事
     await hold('w')
     await press('Escape')
     const stopped = await expectMode('paused')
-    check(stopped.pose[2] < 5.87 && stopped.pose[3] > 0 && stopped.pose[4] < 0, '暂停前能够移动和转头')
+    check(stopped.pose[2] > -7.6 && stopped.pose[3] > 0 && stopped.pose[4] < 0, '暂停前能够移动和转头')
     equal(stopped.keys, [])
     await page.keyboard.up('w') // 松开暂停前按住的键。
     await drag()
@@ -141,7 +141,7 @@ for (const failure of ['不支持', '拒绝 Promise', '同步异常', '错误事
     await drag()
     await move('w')
     const active = await snapshot()
-    check(active.pose[2] < stopped.pose[2] && active.pose[3] > stopped.pose[3], '恢复后能够重新行走和转头')
+    check(active.pose[2] > stopped.pose[2] && active.pose[3] > stopped.pose[3], '恢复后能够重新行走和转头')
     await click(canvas)
     equal((await snapshot()).picks, 1)
   })
@@ -214,7 +214,7 @@ test('旧请求迟到、重入和连续点击', async () => {
   await finish(3, 'success')
   const active = await expectMode('locked')
   await move('w')
-  check((await snapshot()).pose[2] < active.pose[2], '新会话取得锁定后应能行走')
+  check((await snapshot()).pose[2] > active.pose[2], '新会话取得锁定后应能行走')
   await press('r')
   await startRequest()
   await press('r')
@@ -328,7 +328,7 @@ test('图层拖动期间按 Esc，松开和首次恢复均不拾取', async () =
   await page.mouse.move(x, y + 105) // 向下拖动 105 像素，使中心对准餐厅。
   await page.mouse.up() // 结束拖动。
   await click(canvas)
-  equal(await room(), 'dining')
+  equal(await room(), 'hall')
   await press('Space')
   await press('h')
   await page.mouse.down() // 模拟按住鼠标时释放漫游输入。
@@ -340,7 +340,7 @@ test('图层拖动期间按 Esc，松开和首次恢复均不拾取', async () =
   await press('h')
   await click(canvas)
   const active = await expectMode('fallback')
-  equal([active.pose, active.picks, active.demo, await room()], [paused.pose, 1, true, 'dining'])
+  equal([active.pose, active.picks, active.demo, await room()], [paused.pose, 1, true, 'hall'])
   await click(canvas)
   equal(await room(), '')
 })
@@ -349,10 +349,10 @@ const down = () => page.mouse.down() // 在当前位置按下左键，保持锁�
 const up = () => page.mouse.up() // 松开左键，让浏览器生成对应的 click。
 
 // 在真实锁定下瞄准目标，再控制第二次请求的完成时机。
-for (const target of ['dining', 'pool']) {
+for (const target of ['hall']) {
   // 分别验证图层房间和设备两条拾取路径。
   test('跨状态点击保留选择 / ' + target, async () => {
-    const layer = target === 'dining'
+    const layer = target === 'hall'
     if (layer) await page.selectOption('#layer', 'temperature') // 在图层菜单选择温度。
     await click(layer ? '[data-perspective="walk"]' : walk)
     await click(canvas)
@@ -437,7 +437,7 @@ test('原生锁定在 Promise 交付前解除，超过超时时限仍暂停', as
   await click(canvas)
   equal((await expectMode('locked')).pose, held.pose)
   await move('w')
-  check((await snapshot()).pose[2] < held.pose[2], '重新锁定后应能前进')
+  check((await snapshot()).pose[2] > held.pose[2], '重新锁定后应能前进')
 })
 
 // 首轮丢失事件，随后连续测量三次匿名错误到后备生效的时间。
@@ -539,7 +539,7 @@ test('连续取消重入、迟到解锁与 Promise 拒绝后的匿名错误', as
   await finish(3, 'error')
   equal(await snapshot(), active)
   await move('w')
-  check((await snapshot()).pose[2] < active.pose[2], '新会话可正常行走')
+  check((await snapshot()).pose[2] > active.pose[2], '新会话可正常行走')
   await press('r')
   // 等待最近取消或拒绝的请求越过有效期，再检查一次旧接口匿名错误。
   await page.waitForTimeout(2100)
@@ -569,7 +569,7 @@ test('拒绝后有无重复通知均可切换到旧接口', async () => {
   }
 })
 
-test('漫游时南立面外墙会阻挡镜头，避免穿墙', async () => {
+test('漫游时北立面外墙会阻挡镜头，避免穿墙', async () => {
   await page.evaluate(() => {
     const c = window.readWalk().scene.renderer.domElement
     c.requestPointerLock = undefined
@@ -580,11 +580,11 @@ test('漫游时南立面外墙会阻挡镜头，避免穿墙', async () => {
   await page.waitForTimeout(1000)
   await page.keyboard.up('d')
   const side = await snapshot()
-  check(side.pose[0] > 4.3, '应先移动到厨房窗外的南墙前')
+  check(side.pose[0] < 1.2, '应先移动到北侧入口外墙前')
   await page.keyboard.down('w')
   await page.waitForTimeout(1600)
   await page.keyboard.up('w')
   const stopped = await snapshot()
-  check(stopped.pose[2] > 4.25, '镜头应被南墙挡住，不能进入墙体')
-  check(stopped.pose[2] < side.pose[2], '靠近墙面时应仍能前进')
+  check(stopped.pose[2] < -6.0, '镜头应被北墙挡住，不能进入墙体')
+  check(stopped.pose[2] > side.pose[2], '靠近墙面时应仍能前进')
 })

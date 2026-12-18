@@ -21,8 +21,8 @@ export function space(p:Point){
     const [a,b,c,d]=r.bounds
     if(p.x>=a&&p.x<=c&&p.z>=b&&p.z<=d)return r.id
   }
-  if(p.x>6.66&&p.x<10.65&&p.z<3.85&&p.z> -2.18)return 'garage'
-  if(p.x< -2.3&&p.x> -8.56&&p.z>6.1&&p.z<9.28)return 'pool'
+  if(p.x>7.60&&p.x<11.80&&p.z<3.89&&p.z> -2.19)return 'garage'
+  if(p.x< -2.28&&p.x> -8.58&&p.z> -13.28&&p.z< -10.12)return 'pool'
   return 'yard'
 }
 export function environment(s:State,id:string){
@@ -45,7 +45,11 @@ function record(h:History,p:Player,room:string,action:string,seconds:number){
   }else last.seconds+=seconds
 }
 export function incident(s:State,p:Player,id:Incident){
-  if(!activeAlert(s)){s.incident=id;alarmAction(s,'trigger')}
+  if(!activeAlert(s)){
+    // 生活模式唯一可操作的求助设备在老人房1，不能沿用安全页上次选中的地点。
+    if(id==='assistance')s.assistPoint='room4'
+    s.incident=id;alarmAction(s,'trigger')
+  }
   else if(s.incident!==id&&!p.pending.includes(id))p.pending.push(id) // 同类去重，当前事件处理完再调度。
 }
 export function refill(p:Player,litres:number){

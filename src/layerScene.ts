@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { layers, rooms, sunlight, weather, type State } from './simulation'
+import { layers, rooms, standardSource, sunlight, weather, type State } from './simulation'
 import { activityPlayback, activityRoute, family, layerDefaults, palettes, roomField, scenario,
   type Member, type Metric, type Scenario, type Room } from './layerData'
 
@@ -56,7 +56,7 @@ function roomSurface(room: Room) {
   })
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(r-x,b-z),material)
   mesh.rotation.x = -Math.PI/2
-  mesh.position.set((x+r)/2,.204,(z+b)/2)
+  mesh.position.set((x+r)/2,.171,(z+b)/2)
   mesh.renderOrder = 5
   function fill(layer:Metric, current:Scenario, previous?:Scenario) {
     const {min,max} = layers[layer]
@@ -103,8 +103,8 @@ function airborne() {
         fade = smoothstep(0.,.15,t) * (1.-smoothstep(.7,1.,t));
         p.y += t * (mist ? 1.52 : 1.05);
         p.xz += vec2(sin(clock*.8+meta.x*32.), cos(clock*.72+meta.x*19.)) * (mist?.085:.08);
-        if(meta.z > .5) p = mix(p, vec3(6.04,2.28,2.9), t*t);
-        if(meta.w > .5) p = mix(p, vec3(-3.7,.95,2.3), t*t);
+        if(meta.z > .5) p = mix(p, vec3(-2.2,2.28,-5.2), t*t);
+        if(meta.w > .5) p = mix(p, vec3(-2.2,.95,3.1), t*t);
         vec4 view = modelViewMatrix*vec4(p,1.);
         gl_Position = projectionMatrix*view;
         strength = meta.y;
@@ -142,8 +142,8 @@ function airborne() {
       const field = data.get(id)!.field
       const n = mist ? 185 : Math.ceil((r-x)*(b-z)*16)
       for (let i=0;i<n;i++) {
-        const px = mist ? 2.43+(rand()-.5)*.58 : x+.09+rand()*(r-x-.18)
-        const pz = mist ? -3.18+(rand()-.5)*.52 : z+.09+rand()*(b-z-.18)
+        const px = mist ? 5.20+(rand()-.5)*.58 : x+.09+rand()*(r-x-.18)
+        const pz = mist ? .10+(rand()-.5)*.52 : z+.09+rand()*(b-z-.18)
         const v = field.sample(px,pz)
         const weight = mist ? (v-60)/40 : v/48
         const phase = rand(), y = rand()
@@ -318,7 +318,8 @@ export class LayerScene {
     this.activeRoute?.setDepthTest(!overhead)
     this.group.visible = layer !== 'none'
     if (layer === 'none') return
-    const current = scenario(s,o,sunlight(s.time).factor * weather[s.weather].factor)
+    const source = s.mode === 'comfort' ? s : standardSource(s)
+    const current = scenario(source,o,sunlight(source.time).factor * weather[source.weather].factor)
     if (!o.comparing) this.reference = undefined
     else this.reference ??= current
     const key = JSON.stringify([current,this.reference])

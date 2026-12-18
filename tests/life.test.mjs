@@ -51,19 +51,19 @@ test('开放车库和入户门时所有准备点可达，平滑路径逐段不�
     let last=spawn
     for(const t of path){ok(segment(last,t,hit),q.id);last=t}
   }
-  ok(hit(-.1,1.27));ok(hit(2.45,2.1));ok(hit(-6.5,1))
-  ok(!hit(2.4,4.1));ok(blocked([entryLeaf(0)],2.4,4.1,false,radius))
-  ok(blocked([],8.6,3.75,true,radius));ok(!blocked([],8.6,3.75,false,radius))
-  eq(route(spawn,{x:2.45,z:2},hit),null)
+  ok(hit(.37,-4.5));ok(hit(2.05,2.1));ok(hit(-3.25,4.0))
+  ok(!hit(.8,2.0));ok(blocked([entryLeaf(0)],1.2,-6.04,false,radius))
+  ok(blocked([],9.5,3.75,true,radius));ok(!blocked([],9.5,3.75,false,radius))
+  eq(route(spawn,{x:.37,z:-4.5},hit),null)
 })
 test('墙后目标被剔除、超距无交互、碰撞后停止迈步',()=>{
   const {p,s}=setup()
-  p.x=-2.61;p.z=-.3
-  const wall=(x,z)=>blocked(boxes.slice(7,28),x,z,false,.03) // 取房屋隔墙。
+  p.x=1.0;p.z=-5.0
+  const wall=(x,z)=>blocked(boxes,x,z,false,.03) // 取全部新户型墙体。
   ok(!candidates(p,s,0,wall).some(t=>t.id==='primary')) // 验证隔墙不可操作。
   p.x=11;p.z=6;eq(candidates(p,s,0,wall),[])
   const m=new Motion()
-  p.x=2.45;p.z=3.5
+  p.x=-.6;p.z=3.0
   for(let i=0;i<20;i++)m.move(p,{x:0,z:-1},1.7,.1,hit)
   eq(m.move(p,{x:0,z:-1},1.7,.1,hit),0)
 })
@@ -134,7 +134,7 @@ test('存档字段迁移及损坏拒绝',()=>{
 })
 
 test('自动返岸按 60 Hz 绕过台阶，低体力远游可中断并继续，上岸恢复衣物',()=>{
-  for(const [x,z,cancel] of [[-6.68,7,false],[-3.23,7.02,true]]){
+  for(const [x,z,cancel] of [[-6.3,-11.4,false],[-8.0,-10.6,true]]){
     const {p,s,b}=setup()
     Object.assign(p,{x,z,swimming:true,beforePool:'Night',outfit:'Swimwear'}) // 从两个水中起点出发。
     if(cancel)p.needs[0]=8
@@ -151,7 +151,7 @@ test('自动返岸按 60 Hz 绕过台阶，低体力远游可中断并继续，�
       // 独立按水域几何验收，每帧细分十段，覆盖拐角切线。
       for(let i=1;i<=10;i++){
         const u=a.x+(p.x-a.x)*i/10,v=a.z+(p.z-a.z)*i/10
-        if(u< -7.72||u> -3.21||v<6.99||v>8.45||u< -6.69&&v<7.72){violations++;break}
+        if(u< -8.58||u> -2.28||v< -13.28||v> -10.12||u< -6.69&&v< -11.68){violations++;break}
       }
       if(cancel&&steps===20){
         b.stop(p,s);eq(b.job,undefined);ok(p.swimming);eq(p.outfit,'Swimwear')
@@ -236,9 +236,39 @@ test('1.4 新增住宅字段在旧档中按默认值迁移，残缺或异常值�
   const old={...s};delete old.env;delete old.presence;delete old.presenceAuto
   delete old.windowOpen;delete old.kitchenWindowOpen
   const {house}=restore({player:p,house:old})
-  eq([house.env.cooking,house.env.cooling,house.presenceAuto,house.presence.living],[false,false,true,true])
+  eq([house.env.cooking,house.env.cooling,house.env.showerOld,house.presenceAuto,house.presence.service],[false,false,false,true,true])
   eq([house.windowOpen,house.kitchenWindowOpen],[false,false])
   assert.throws(()=>restore({player:p,house:{...s,env:{cooling:true}}})) // 不完整的设备集合视为损坏。
-  assert.throws(()=>restore({player:p,house:{...s,presence:{living:true}}})) // 三个房间的有人状态必须齐备。
+  assert.throws(()=>restore({player:p,house:{...s,presence:{living:true}}})) // 三个实体传感器必须齐备。
   assert.throws(()=>restore({player:p,house:{...s,presenceAuto:'yes'}}))
+})
+
+test('旧户型泳池存档迁到新台阶，保留进度与衣物并能上岸',()=>{
+  const house=initialState()
+  delete house.assistPoint
+  delete house.windows
+  delete house.env.showerOld
+  house.presence={living:true,primary:false,study:false}
+  for(const [x,z] of [[-7.71,7.78],[-4,7.1],[-7.72,8.45]]){
+    const player={...fresh(),x,z,swimming:true,day:12,outfit:'Swimwear',beforePool:'Night'}
+    const raw={player,house:structuredClone(house)}
+    const {player:p,house:s}=restore(raw)
+    eq([p.x,p.z,p.swimming,p.day,p.outfit,p.beforePool],[poolExit.x,poolExit.z,true,12,'Swimwear','Night'])
+    eq([raw.player.x,raw.player.z],[x,z])
+    const b=new Behavior(()=>{})
+    b.start(p,poolExit,'ExitPool',hit)
+    for(let i=0;i<180&&b.job;i++)b.tick(p,s,1/30,hit)
+    eq([p.swimming,p.outfit,p.day],[false,'Night',12])
+    assert.throws(()=>restore({player,house:initialState()})) // 新档不接受旧坐标。
+  }
+  for(const [x,z] of [[-7.7,7.2],[-4,8.6],[0,0],[NaN,7.5]]){
+    assert.throws(()=>restore({player:{...fresh(),x,z,swimming:true},house:structuredClone(house)}))
+  }
+})
+
+test('生活模式的床头呼叫不沿用上次安全演示的地点',()=>{
+  const {s,p}=setup()
+  s.assistPoint='oldbath'
+  incident(s,p,'assistance')
+  eq([s.incident,s.assistPoint,s.alert],['assistance','room4','pending'])
 })

@@ -1,4 +1,4 @@
-import { activeAlert, alarmAction, applyPreset, energy, incidents, setRoomMode, settings, type SmartRoom, type State } from '../simulation.ts'
+import { activeAlert, alarmAction, applyPreset, energy, currentIncident, setRoomMode, settings, type SmartRoom, type State } from '../simulation.ts'
 import { labels, poolExit, sites, type Site } from './interaction.ts'
 import { angle, clamp, distance, mix, poolBlocked, route, swimRoute, type Blocked, type Point } from './navigation.ts'
 import { advance, incident, type Player } from './model.ts'
@@ -83,7 +83,7 @@ export class Behavior {
   }
   resolve(p:Player,s:State){
     if(!activeAlert(s))return
-    if(s.incident==='garage'&&p.x>7&&p.x<10.5&&Math.abs(p.z-3.76)<.55)return this.toast('请先离开卷门下方') // 核对门下净空。
+    if(s.incident==='garage'&&p.x>7.8&&p.x<11.5&&Math.abs(p.z-3.76)<.55)return this.toast('请先离开卷门下方') // 核对新东侧卷门下净空。
     if(s.incident==='smoke')s.env.cooking=false
     alarmAction(s,s.alert==='pending'?'confirm':'clear')
   }
@@ -142,7 +142,7 @@ export class Behavior {
     if(!activeAlert(s))this.notified=false
     if(s.alert==='pending'&&!this.notified){
       this.notified=true;this.reaction=1
-      this.toast(incidents[s.incident].steps[0])
+      this.toast(currentIncident(s).steps[0])
       if(j?.action==='Cook'||j?.bed)this.stop(p,s)
     }
     this.reaction=clamp(this.reaction-dt,0,1)

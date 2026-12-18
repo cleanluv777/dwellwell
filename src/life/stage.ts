@@ -25,14 +25,14 @@ export class Stage {
     this.home.Stool=stool
     for(const n of ['EntryPivot','FridgePivot','WardrobeL','WardrobeR','MealChair','TableBook'])this.home[n]=node(house,n)
     this.world.add(actor.root,this.light) // 加入人物和入口灯。
-    this.light.position.set(2.4,2.27,4.94) // 安装在入口顶棚下。
+    this.light.position.set(1.2,2.27,-5.90) // 安装在北侧入口顶棚下。
     const water=new MeshBasicMaterial({color:0xa1e5ff,transparent:true,opacity:.62,depthWrite:false}) // 半透明水流。
     this.stream=new Mesh(new CylinderGeometry(.013,.018,1,8),water) // 单位长度八边水柱，运行时按端点缩放。
     this.ripple=new Mesh(new RingGeometry(.89,1,40),water) // 内外半径控制波纹宽度，40 段。
     this.ripple.rotation.x=-pi/2
     this.screen=new Mesh(new CylinderGeometry(.09,.09,.006,4),new MeshStandardMaterial({emissive:0x7dddc8})) // 笔记本屏幕的发光图标。
-    this.screen.position.set(1.14,1.06,-1.88);this.screen.rotation.z=pi/2 // 将图标贴在显示器内侧。
-    this.frost.position.set(2.32,1.04,-3.01) // 位于淋浴底盘南缘。
+    this.screen.position.set(6.00,1.06,-2.72);this.screen.rotation.z=pi/2 // 将图标贴在儿童房书桌显示器内侧。
+    this.frost.position.set(5.20,1.04,.10) // 位于主卧卫生间淋浴隔断内侧。
     this.world.add(this.screen,this.stream,this.ripple,this.frost) // 复用同一组设备效果。
     const ball=new SphereGeometry(1,6,4) // 以单位半径和低分段构造水滴、蒸汽共用几何。
     for(let i=0;i<42;i++){
@@ -43,8 +43,11 @@ export class Stage {
   reset(){
     const h=this.home
     this.world.visible=false
-    h.EntryPivot.rotation.y=h.FridgePivot.rotation.y=h.WardrobeL.rotation.y=h.WardrobeR.rotation.y=0
-    h.Stool.position.x=.57;h.MealChair.position.x=0;h.TableBook.visible=true
+    h.EntryPivot.rotation.y=h.FridgePivot.rotation.y=0
+    h.WardrobeL.rotation.y=h.WardrobeL.userData.baseRotY??0
+    h.WardrobeR.rotation.y=h.WardrobeR.userData.baseRotY??0
+    h.Stool.position.x=h.Stool.userData.baseX??6.0
+    h.MealChair.position.x=h.MealChair.userData.baseX??.06;h.TableBook.visible=true
     this.actor.restorePose()
     this.actor.mixer.stopAllAction() // 停止并复位混合器中的动作。
     this.actor.cachePose()
@@ -109,18 +112,18 @@ export class Stage {
       y-=.04*Math.sin(phase*2*pi)**2*stride.getEffectiveWeight() // 跨步时降低骨盆，使支撑腿能伸到地面。
     }
     r.position.set(pos.x,y,pos.z) // 根节点只负责世界位移，躺卧与游姿由骨骼完成。
-    r.rotation.y=j?.bed?mix(p.yaw,0,lie):p.yaw
+    r.rotation.y=j?.bed?mix(p.yaw,q?.yaw??0,lie):p.yaw
     this.focus.set(pos.x,mix(y+1.01,1.01,lie),pos.z) // 观察点随坐卧下降。
     if(pool)this.focus.y=mix(1.1,.11,pool)
     if(j?.bed)this.focus.z-=.15*lie
     this.entry=mix(this.entry,+p.entry,clamp(dt*5,0,1))
-    h.EntryPivot.rotation.y=(this.entry-1)*pi/2
+    h.EntryPivot.rotation.y=(h.EntryPivot.userData.baseRotY??0)+(this.entry-1)*pi/2
     const open=perform?smooth(e/.68)*smooth((j!.length-e)/.6):0
-    h.FridgePivot.rotation.y=k==='PickUp'?-1.39*open:0
-    h.WardrobeL.rotation.y=q?.id==='closet'?-1.38*open:0
+    h.FridgePivot.rotation.y=(h.FridgePivot.userData.baseRotY??0)+(k==='PickUp'?-1.39*open:0)
+    h.WardrobeL.rotation.y=(h.WardrobeL.userData.baseRotY??0)+(q?.id==='closet'?-1.38*open:0)
     h.WardrobeR.rotation.y=-h.WardrobeL.rotation.y
-    h.Stool.position.x=.69-(q?.id==='desk'?.24*seat:0)
-    h.MealChair.position.x=q?.id==='meal'?.05*seat:0
+    h.Stool.position.x=(h.Stool.userData.baseX??6.0)-(q?.id==='desk'?.24*seat:0)
+    h.MealChair.position.x=(h.MealChair.userData.baseX??.06)+(q?.id==='meal'?.05*seat:0)
     h.TableBook.visible=!p.book&&!(k==='ReadBook'&&perform)
     this.frost.visible=k==='Shower'&&perform
     this.light.intensity=8*(1-smooth((hour-5)/2)*smooth((19-hour)/2))
@@ -130,8 +133,8 @@ export class Stage {
     const contact=smooth(e/.46)*smooth(((j?.length??0)-e)/.44)
     if(perform&&!j?.seated&&clip==='PressButton'){
       const target=this.tmp
-      if(q?.id==='help')target.set(1.86,1.2,-2.18) // 呼叫器中心。
-      else if(q?.id==='front'||q?.id==='back')target.set(2.03,1.16,4.1) // 门锁控制点。
+      if(q?.id==='help')target.set(-6.87,1.23,-2.67) // 老人房1呼叫器中心。
+      else if(q?.id==='front'||q?.id==='back')target.set(1.20,1.16,-6.00) // 门锁控制点。
       else target.set(pos.x+.42*Math.sin(p.yaw),1.27,pos.z+.42*Math.cos(p.yaw)) // 向面前控制器伸手。
       r.worldToLocal(target) // 将接触点换到人物脚底坐标系。
       a.reach('Right',target.x,target.y,target.z-.11,contact)
@@ -215,7 +218,7 @@ export class Stage {
       }
     }
     if(!p.holding&&!n.Can.visible){
-      const spot=this.tmp.set(-7.02,.274,4.46) // 未取用时，壶放在储罐右侧地面。
+      const spot=this.tmp.set(-8.45,.174,-6.55) // 未取用时，壶放在储罐旁地面。
       r.worldToLocal(spot) // 道具由人物组统一管理，把静态放置位置变换到组内。
       prop('Can',spot.x,spot.y,spot.z).rotation.y=-r.rotation.y
     }
@@ -231,9 +234,9 @@ export class Stage {
         this.actor.bones.Can.localToWorld(v) // 变到世界坐标，让水柱跟随壶嘴。
         flow.position.set(v.x,(v.y+.23)/2,v.z);flow.scale.y=v.y-.23 // 以端点中点与高度确定圆柱。
       }else if(fill){
-        flow.position.set(-7.33,.23,4.13);flow.scale.y=.17 // 储罐出水口。
+        flow.position.set(-8.80,.23,-7.05);flow.scale.y=.17 // 储罐出水口。
       }else{
-        flow.position.set(x>4?6.14:3.74,1.187,z);flow.scale.y=.24 // 按厨房或浴室选择水龙头。
+        flow.position.set(z < -3 ? -1.35 : 6.55,1.187,z);flow.scale.y=.24 // 按厨房或主卫选择水龙头。
       }
     }
     this.ripple.visible=pool>0
@@ -243,7 +246,7 @@ export class Stage {
       if(!drop.visible)continue
       const f=(time*(steam?.66:1.8)+i*.342)%1,dx=Math.cos(i*5),dz=Math.sin(i*5) // 计算粒子的圆周偏移与寿命比例。
       if(steam||bath){
-        drop.position.set((steam?6.04:2.33)+dx*.18,steam?1.19+f*.6:2.25-f*1.87,(steam?2.9:-3.48)+dz*.16) // 蒸汽上升或花洒下降。
+        drop.position.set((steam?-2.20:5.20)+dx*.18,steam?1.19+f*.6:2.25-f*1.87,(steam?-5.20:.10)+dz*.16) // 蒸汽上升或花洒下降。
         drop.scale.set(steam?.04:.009,steam?.036:.066,steam?.04:.009) // 分别使用团雾和细水滴。
       }else{
         drop.position.set((pool?x:flow.position.x)+dx*f*(pool?.66:.12),(pool?.061:flow.position.y-flow.scale.y/2)+.42*f*(1-f),(pool?z:flow.position.z)+dz*f*(pool?.66:.12)) // 抛物线水花轨迹。

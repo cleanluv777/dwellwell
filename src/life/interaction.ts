@@ -19,43 +19,43 @@ function site(id:string,name:string,node:string,room:string,x:number,z:number,ya
 const seat=['SitIdle','LeanBack','WatchTV','ReadBook']
 const panel=['light','dim','tone','curtain','mode']
 export const sites:Site[]=[
-  site('front','入户门','EntryPivot','yard',2.28,4.62,N,['entry','home','away']),
-  site('back','入户门','EntryPivot','dining',2.27,3.61,S,['entry','home','away']),
-  site('sofa','沙发 · 中座','Sofa_seat001','living',-.1,1.98,S,seat,-.1,1.52,.71),
-  site('left','沙发 · 西座','Sofa_seat','living',-.76,1.98,S,seat,-.76,1.54,.71),
-  site('right','沙发 · 东座','Sofa_seat002','living',.56,1.98,S,seat,.56,1.54,.71),
-  site('book','茶几','TableBook','living',-.23,3.14,N,['takeBook','returnBook']),
-  site('bedlight','主卧床头灯','Table_lamp_shade001','primary',-2.85,-3.25,W,['bedLight']),
-  site('studyLight','次卧床头灯','Table_lamp_shade003','study',.71,-3.26,W,['bedLight']),
-  site('chair','阅读椅','Reading_chair_seat','living',-5.13,2.23,N,['ReadBook','SitIdle','LeanBack'],-5.13,2.82,.68),
-  site('living','客厅面板','LivingPanel','living',-1.74,1.33,N,panel),
-  site('air','空调与净化','AirPanel','living',-1.78,.22,S,['cooling','cooler','warmer','purifier']),
-  site('primary','主卧面板','PrimaryPanel','primary',-2.76,-1.26,S,panel),
-  site('study','次卧面板','StudyPanel','study',.36,-1.26,S,panel),
-  site('bed','主卧大床','Mattress','primary',-3.25,-2.43,E,['Sleep','Dawn','wake'],-4.13,-2.56,.90),
-  site('single','次卧单人床','Mattress001','study',-.73,-1.28,S,['Sleep','Dawn','wake'],-.72,-2.58,.90),
-  site('closet','衣柜','WardrobeL','primary',-5.95,-1.005,N,['Daily','Night','Swimwear']),
-  site('desk','书桌','Laptop_keyboard','study',.34,-1.38,E,['UseComputer'],.45,-1.89,.625),
-  site('cold','冰箱','FridgePivot','kitchen',5.12,1.39,E,['PickUp']),
-  site('sink','厨房水槽','Sink_rim','kitchen',5.53,1.76,E,['WashHands','WashFood']),
-  site('stove','灶台','Induction_cooktop','kitchen',5.52,2.9,E,['Cook','hood','alarm']),
-  site('meal','餐桌','MealChair','dining',4.16,2.65,W,['Eat','SitIdle'],3.67,2.65,.675),
-  site('basin','洗手池','Vanity_counter','bath',3.15,-2.64,E,['WashHands']),
-  site('bath','浴室面板','BathPanel','bath',3.43,-1.28,S,['vent']),
-  site('help','紧急呼叫器','CallButton','bath',2.33,-1.95,W,['alarm']),
-  site('shower','淋浴区','Shower_tray','bath',2.35,-3.38,N,['Shower']),
-  site('meter','家庭配电箱','GridMeter','service',5.76,-1.46,E,['meter']),
-  site('tank','储罐 · 500 L','RainTank','yard',-7.33,4.56,N,['can','FillCan','drop','pump']),
-  site('flowers','前院花坛','Front_flower_bed','yard',-.44,6.63,S,['WaterPlants']),
-  site('west','西侧花坛','West_garden_bed','yard',-8.30,2.42,W,['WaterPlants']),
-  site('pool','泳池台阶','PoolWater','yard',-7.71,5.85,S,['EnterPool'],-7.71,7.78,0,1.5),
-  site('sensor','泳池感应器','PoolSensor','yard',-2.48,5.49,S,['alarm']),
-  site('lounge','池畔躺椅','Lounger_cushion001','yard',-5.58,9.66,N,['LeanBack','SitIdle'],-6.2,9.65,.412),
-  site('garage','车库门磁','GaragePanel','yard',10.26,4.37,N,['garage','alarm']),
-  site('garageIn','车库内开关','GarageSensor','garage',10.08,3.26,S,['garage']),
-  site('car','车辆','Car_lower_body','garage',9.99,.78,W,['car'])
+  site('front','入户门','EntryPivot','yard',1.20,-6.90,S,['entry','home','away']),
+  site('back','入户门','EntryPivot','hall',1.20,-5.35,N,['entry','home','away']),
+  site('sofa','沙发 · 中座','Sofa_seat001','living',-1.55,3.25,E,seat,-2.42,3.25,.71),
+  site('left','沙发 · 北座','Sofa_seat','living',-1.55,2.60,E,seat,-2.42,2.60,.71),
+  site('right','沙发 · 南座','Sofa_seat002','living',-1.55,3.90,E,seat,-2.42,3.90,.71),
+  site('book','电视柜上的书','TableBook','living',1.22,2.70,E,['takeBook','returnBook']),
+  site('bedlight','主卧床头灯','Table_lamp_shade001','primary',6.15,3.10,E,['bedLight']),
+  site('studyLight','儿童房床头灯','Table_lamp_shade003','study',4.80,-1.14,E,['bedLight']),
+  site('chair','阅读椅','Reading_chair_seat','living',-.55,1.82,N,['ReadBook','SitIdle','LeanBack'],-.55,1.14,.55),
+  site('living','客厅面板','LivingPanel','living',1.00,4.35,E,panel),
+  site('air','空调与净化','AirPanel','living',1.00,1.00,E,['cooling','cooler','warmer','purifier']),
+  site('primary','主卧面板','PrimaryPanel','primary',4.53,3.00,N,panel),
+  site('study','儿童房面板','StudyPanel','study',4.53,-3.05,N,panel),
+  site('bed','主卧大床','Mattress','primary',3.60,4.34,E,['Sleep','Dawn','wake'],5.35,4.34,.90),
+  site('single','儿童房单人床','Mattress001','study',3.96,-3.05,S,['Sleep','Dawn','wake'],3.96,-1.55,.90),
+  site('closet','衣帽间衣柜','WardrobeL','primary',3.30,1.60,E,['Daily','Night','Swimwear']),
+  site('desk','儿童房书桌','Laptop_keyboard','study',5.20,-2.20,E,['UseComputer'],6.00,-2.72,.625),
+  site('cold','冰箱','FridgePivot','kitchen',-.23,-4.35,N,['PickUp']),
+  site('sink','厨房水槽','Sink_rim','kitchen',-1.35,-3.32,S,['WashHands','WashFood']),
+  site('stove','灶台','Induction_cooktop','kitchen',-2.20,-4.80,N,['Cook','hood','alarm']),
+  site('meal','餐桌','MealChair','dining',.06,-.72,N,['Eat','SitIdle'],.06,-1.22,.50),
+  site('basin','洗手台','Vanity_counter','bath',5.82,1.923,E,['WashHands']),
+  site('bath','主卧卫面板','BathPanel','bath',5.60,1.70,S,['vent']),
+  site('help','老人房1紧急呼叫器','CallButton','room4',-6.10,-2.67,W,['alarm']),
+  site('shower','淋浴区','Shower_tray','bath',5.20,.95,N,['Shower']),
+  site('meter','家庭配电箱','GridMeter','service',3.20,-4.20,E,['meter']),
+  site('tank','储水罐 · 500 L','RainTank','yard',-8.80,-6.55,N,['can','FillCan','drop','pump']),
+  site('flowers','前院花坛','Front_flower_bed','yard',-.41,6.55,S,['WaterPlants']),
+  site('west','西侧花坛','West_garden_bed','yard',-8.30,1.08,W,['WaterPlants']),
+  site('pool','泳池台阶','PoolWater','yard',-7.71,-9.45,N,['EnterPool'],-7.71,-11.68,0,1.5),
+  site('sensor','泳池感应器','PoolSensor','yard',-2.48,-9.55,S,['alarm']),
+  site('lounge','池畔躺椅','Lounger_cushion001','yard',-5.58,-8.95,N,['LeanBack','SitIdle'],-6.2,-9.74,.412),
+  site('garage','车库门磁','GaragePanel','yard',11.26,4.37,N,['garage','alarm']),
+  site('garageIn','车库内开关','GarageSensor','garage',11.08,3.26,S,['garage']),
+  site('car','车辆','Car_lower_body','garage',10.99,.78,W,['car'])
 ]
-export const poolExit=site('exit','泳池台阶','PoolWater','pool',-7.71,7.78,N,['ExitPool'],-7.71,5.85)
+export const poolExit=site('exit','泳池台阶','PoolWater','pool',-7.71,-11.68,N,['ExitPool'],-7.71,-9.45)
 export function choices(site:Site,p:Player,s:State){
   const list=site.actions.filter(k=>{ // 按库存与活动状态筛选可执行行为。
     switch(k){
@@ -82,7 +82,7 @@ export function candidates(p:Player,s:State,yaw:number,wall:Blocked){
   for(const site of sites){
     const d=distance(p,site)
     if(d>site.range||!choices(site,p,s).length||!segment(p,site,wall))continue
-    if((site.id==='front'&&p.z<4.1)||(site.id==='back'&&p.z>=4.1))continue
+    if((site.id==='front'&&p.z>=-6.0)||(site.id==='back'&&p.z<-6.0))continue
     // 朝向和镜头方向各贡献一部分优先级，近距离仍可操作身侧家具。
     const bearing=Math.atan2(site.x-p.x,site.z-p.z) // 由水平坐标求目标相对 +Z 的夹角。
     const score=d-.15*Math.cos(bearing-p.yaw)+.18*Math.cos(bearing+yaw) // 夹角余弦即单位向量点积。

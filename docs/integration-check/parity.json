@@ -1,0 +1,47 @@
+{
+  "sites": {
+    "old": 35,
+    "new": 35,
+    "missing": [],
+    "extra": [],
+    "actionDiffs": [],
+    "poolExitOld": true,
+    "poolExitNew": true
+  },
+  "devices": {
+    "old": 12,
+    "new": 12,
+    "idDiffs": []
+  },
+  "rooms": {
+    "old": 8,
+    "new": 15,
+    "oldIds": [
+      "living",
+      "dining",
+      "kitchen",
+      "primary",
+      "study",
+      "bath",
+      "service",
+      "hall"
+    ],
+    "newIds": [
+      "living",
+      "dining",
+      "kitchen",
+      "primary",
+      "study",
+      "bath",
+      "service",
+      "hall",
+      "room1",
+      "room2",
+      "room3",
+      "room4",
+      "oldbath",
+      "room7",
+      "room9"
+    ]
+  }
+}
