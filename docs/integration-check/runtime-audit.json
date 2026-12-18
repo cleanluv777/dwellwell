@@ -1,0 +1,61 @@
+{
+  "modes": [
+    "overview",
+    "safety",
+    "comfort",
+    "green",
+    "smart",
+    "life"
+  ],
+  "views": [
+    "overview",
+    "exterior",
+    "plan",
+    "section",
+    "living",
+    "window",
+    "kitchenWindow",
+    "vent",
+    "primary",
+    "study",
+    "room4",
+    "kitchen",
+    "smoke",
+    "bath",
+    "roof",
+    "garden",
+    "pool",
+    "garage",
+    "harvest",
+    "entry"
+  ],
+  "devices": [
+    "call",
+    "alarm",
+    "window",
+    "curtain",
+    "lamp",
+    "pv",
+    "inverter",
+    "meter",
+    "smoke",
+    "pool",
+    "garage",
+    "tank"
+  ],
+  "layers": [
+    "none",
+    "temperature",
+    "humidity",
+    "particles",
+    "activity"
+  ],
+  "smartRooms": [
+    "living",
+    "primary",
+    "study"
+  ],
+  "presence": 3,
+  "roomTags": 15,
+  "errors": []
+}

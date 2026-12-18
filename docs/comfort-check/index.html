@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DwellWell 舒适与安全细化核对</title>
+<style>
+:root{--ink:#17352d;--muted:#61736b;--line:#d9e4dd;--bg:#f4f7f3;--card:#fff;--green:#2f6f55}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","Segoe UI",sans-serif;line-height:1.6}
+.wrap{max-width:1320px;margin:0 auto;padding:32px 24px 70px}
+header{background:linear-gradient(135deg,#17352d,#2e5f49);color:#f4fbf6;border-radius:18px;padding:28px 30px;box-shadow:0 10px 30px #1d483326}
+h1{margin:0 0 6px;font-size:27px}header p{margin:0;color:#cfe2d7;font-size:14px}
+.badges{display:flex;flex-wrap:wrap;gap:9px;margin-top:17px}.badge{background:#ffffff18;border:1px solid #ffffff35;border-radius:999px;padding:6px 12px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 17px}.stat b{display:block;font-size:22px;color:var(--green)}.stat span{font-size:13px;color:var(--muted)}
+h2{font-size:20px;margin:32px 0 12px}.table{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 14px;border-bottom:1px solid #e7eee9;font-size:14px;vertical-align:top}th{background:#edf5ef;color:#315442;font-weight:600}tr:last-child td{border-bottom:0}
+.ok{color:#2f7a57;font-weight:600}.gallery{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:14px}
+.shot{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}.shot img{display:block;width:100%;height:auto;border-radius:9px;border:1px solid #e1ebe4}.shot figcaption{font-size:13px;color:var(--muted);margin-top:8px}
+.note{background:#fff8e8;border:1px solid #eedcb7;border-radius:12px;padding:14px 16px;color:#6d5628;font-size:14px;margin-top:16px}
+.tests{display:grid;grid-template-columns:1fr 1fr;gap:10px}.test{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;display:flex;justify-content:space-between;gap:10px}.test b{color:#2f7a57}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.links a{display:inline-block;background:#e7f1ea;color:#275a42;text-decoration:none;border-radius:9px;padding:9px 14px;font-size:14px}
+footer{margin-top:28px;color:var(--muted);font-size:12px}
+@media(max-width:900px){.grid,.gallery,.tests{grid-template-columns:1fr}.wrap{padding:18px 12px 40px}}
+</style></head><body><div class="wrap">
+<header>
+  <h1>DwellWell 舒适与安全细化核对</h1>
+  <p>本地工程 local/new-house-walls · 仅本地查看，未提交、未上传</p>
+  <div class="badges">
+    <span class="badge">2 大分析分类</span><span class="badge">10 扇独立窗</span><span class="badge">药丸型 Switch</span>
+    <span class="badge">5 个求助点</span><span class="badge">2 个东墙求助点</span><span class="badge">老人求助自动隐藏屋顶</span>
+  </div>
+</header>
+<div class="grid">
+  <div class="stat"><b>10 扇</b><span>颜色与温度/湿度界面全部可独立开关；PM2.5 保留原有两窗</span></div>
+  <div class="stat"><b>2 大分类</b><span>局部分析 + 空间分析；空气分析保留原四个入口</span></div>
+  <div class="stat"><b>3 人</b><span>老人/成人/儿童的路线覆盖指定房间</span></div>
+  <div class="stat"><b>屋顶</b><span>点击老人求助只隐藏屋顶/车库顶，外墙保留</span></div>
+</div>
+
+<h2>逐项核对</h2>
+<div class="table"><table><thead><tr><th style="width:25%">需求</th><th>结果</th></tr></thead><tbody>
+<tr><td>老人房1卫求助点改东墙</td><td>模型 Room2ElderCall 已整体移到东墙（x=-5.10，z=-1.50），面板、橙色牌、按钮、拉绳、握把同步转向室内；安全页视点、报警位置与相机同步。</td></tr>
+<tr><td>老人房2卫求助点改东墙</td><td>模型 Room3ElderCall 已移到东墙（x=-5.10，z=.85），其余同 Room2；两个卫生间视点改为从房间内部朝东墙看。</td></tr>
+<tr><td>舒适页分两大分类</td><td>局部分析含模拟时间、室外天气、自然通风、空气分析（原有四入口保留）；空间分析含室内温度、湿度、PM2.5、活动（人流路线）四张模块卡。</td></tr>
+<tr><td>温度界面所有房间窗户</td><td>新增 10 扇窗独立开关：客厅、厨房、主卧、儿童房、两间老人房、两间老人卫、儿童房卫、主卧卫。每个窗有独立状态、图层读数和 3D 开启状态。</td></tr>
+<tr><td>湿度界面所有房间窗户</td><td>与温度共用同一组 10 扇窗开关；开窗会把室外湿度混入对应房间，主卫/老人浴室淋浴仍可独立或同时开启。</td></tr>
+<tr><td>控件改为药丸型 Switch</td><td>温度/湿度/PM2.5 的设备开关和窗户开关改为药丸型：关闭时滑块在左、轨道灰色；开启时滑块在右、轨道变主题绿色；再次点击回到关闭。</td></tr>
+<tr><td>PM2.5 保持原有功能</td><td>保留原有厨房烹饪、油烟机、客厅净化与南/北两窗；只是全部统一为药丸 Switch。</td></tr>
+<tr><td>活动路线覆盖指定区域</td><td>老人覆盖玄关、客厅、餐厅、老人房1及房间内点位、老人浴室；成人覆盖玄关、客厅、餐厅、厨房、主人衣帽间、主卧卫生间、主卧；儿童覆盖玄关、储物间、餐厅、客厅、儿童房、儿童房卫生间。</td></tr>
+<tr><td>老人求助自动隐藏屋顶</td><td>选中老人求助后自动隐藏 Roof / GarageRoof；不使用“剖视”按钮，因此外墙不隐藏、报警器不会悬空。切换到其他事件或离开安全页后恢复屋顶。</td></tr>
+</tbody></table></div>
+
+<h2>关键画面</h2>
+<div class="gallery">
+  <figure class="shot"><img src="../round-check/comfort-layout.png" alt="舒适页两大分类"><figcaption>舒适页顶部：01 局部分析（时间、天气、自然通风、空气分析）与 02 空间分析。</figcaption></figure>
+  <figure class="shot"><img src="../round-check/comfort-lower.png" alt="空气分析与空间分析卡片"><figcaption>空气分析保留原有四入口；空间分析另给出四张模块卡。</figcaption></figure>
+  <figure class="shot"><img src="../round-check/temperature-on.png" alt="温度十扇窗药丸开关"><figcaption>温度界面 10 扇窗 + 2 台设备全部药丸 Switch；截图开启客厅南窗与老人房1卫西窗。</figcaption></figure>
+  <figure class="shot"><img src="../round-check/particles-switches.png" alt="PM2.5 药丸开关"><figcaption>PM2.5 保留原有功能与两扇窗，只统一为药丸型开关。</figcaption></figure>
+  <figure class="shot"><img src="../round-check/activity-route.png" alt="活动路线房间"><figcaption>活动分析已按新房间表与路线覆盖；老人房1、老人浴室等区域进入统计。</figcaption></figure>
+  <figure class="shot"><img src="../round-check/safety-roof-hidden.png" alt="老人求助隐藏屋顶"><figcaption>老人求助：仅隐藏屋顶/车库顶，外墙和呼叫器墙面仍保留。</figcaption></figure>
+  <figure class="shot"><img src="../round-check/room2-call.png" alt="老人房1卫东墙求助点"><figcaption>老人房1卫：求助拉绳移到东墙后的视点。</figcaption></figure>
+  <figure class="shot"><img src="../round-check/room3-call.png" alt="老人房2卫东墙求助点"><figcaption>老人房2卫：求助拉绳移到东墙后的视点。</figcaption></figure>
+</div>
+
+<div class="note">标准状态同步扩展为全部 10 扇窗：晴天全开；多云开客厅、厨房、主卧、儿童房和两间老人房，四间卫生间窗关闭；阴天/雨天全关。窗帘标准仍为客厅/主卧/儿童房 60/70/70%、82/82/82%、90/90/90%、30/35/35%。</div>
+
+<h2>自动化回归</h2>
+<div class="tests">
+  <div class="test"><span>npm test</span><b>43 / 43</b></div>
+  <div class="test"><span>npm run test:life</span><b>35 / 35</b></div>
+  <div class="test"><span>npm run test:walk</span><b>19 / 19</b></div>
+  <div class="test"><span>npm run test:ui</span><b>18 / 18</b></div>
+  <div class="test"><span>npm run build</span><b>通过</b></div>
+  <div class="test"><span>walls-viewer</span><b>errors: []</b></div>
+</div>
+<div class="note">新增测试覆盖：舒适页分类与 10 扇窗/药丸开关、任意房间窗户开关与 3D 窗扇、屋顶单独隐藏、两间老人卫东墙求助点、活动路线房间覆盖、成人/儿童新增路线点。</div>
+<div class="links">
+  <a href="http://127.0.0.1:4173/" target="_blank">打开新版应用</a>
+  <a href="http://127.0.0.1:4173/walls.html" target="_blank">打开墙体查看页</a>
+  <a href="../integration-check/index.html">15 空间集成对照</a>
+  <a href="../refinement-check/index.html">上一轮细化报告</a>
+</div>
+<footer>本地生成 · 截图 1440×1000 · 分支 local/new-house-walls · 不提交、不上传</footer>
+</div></body></html>

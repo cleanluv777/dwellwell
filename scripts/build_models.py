@@ -12,6 +12,7 @@ if not blender:
 if not blender:
     raise SystemExit("请安装 Blender，或用 BLENDER_BIN 指定 Blender 可执行文件。")
 targets = {"adult": ["adult_blender.py"], "props": ["life_props_blender.py"],
-           "house": ["house_blender.py"], "original": ["house_blender.py", "resident_blender.py"]}
+           "house": ["house_blender.py"], "walls": ["walls_house_blender.py"],
+           "original": ["house_blender.py", "resident_blender.py"]}
 for script in targets[sys.argv[1] if len(sys.argv) > 1 else "original"]:
     subprocess.run([blender,"--background","--python-exit-code","1","--python",str(root/"scripts"/script)],check=True)

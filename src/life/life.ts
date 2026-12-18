@@ -48,7 +48,7 @@ export class Life {
     this.h=h;this.state=state
     this.camera.install(h.house)
     this.boxes=h.boxes.concat(extras) // 保留原始碰撞顺序并补足家具和花坛。
-    this.walls=h.boxes.slice(1,28).filter((_,i)=>i!==5).concat(openDoors,[panelStand]) // 选取墙体，排除车辆与泳池。
+    this.walls=h.boxes.concat(openDoors,[panelStand]) // 新布局按显式碰撞表使用全部墙体与家具。
     window.addEventListener('pagehide',()=>{if(!this.state.paused)this.save()}) // 失焦暂停已提交快照，直接离页时补存。
   }
   backgrounded(){
@@ -320,7 +320,7 @@ export class Life {
       if(!j&&!this.hud.menu.length)this.nearby()
       const obj=this.target
       h.outline(!j&&obj?h.house.getObjectByName(obj.node):undefined) // 复用设备轮廓边线。
-      const prompt=j?'E　'+(j.phase==='perform'?'结束':'取消')+labels[j.action]+(j.phase==='perform'&&j.site.actions.includes('WatchTV')?' · 1 休息  2 电视  3 阅读':''):obj?'E　'+obj.name+' · '+labels[choices(obj,p,s)[0]]+(this.list.length>1?'　Tab 切换':''):p.swimming?'游向西北侧台阶上岸':p.needs[1]<25?'饥饿 · 去厨房准备食物':p.needs[2]<30?'清洁度偏低 · 去洗漱':''
+      const prompt=j?'E　'+(j.phase==='perform'?'结束':'取消')+labels[j.action]+(j.phase==='perform'&&j.site.actions.includes('WatchTV')?' · 1 休息  2 电视  3 阅读':''):obj?'E　'+obj.name+' · '+labels[choices(obj,p,s)[0]]+(this.list.length>1?'　Tab 切换':''):p.swimming?'游向池边台阶上岸':p.needs[1]<25?'饥饿 · 去厨房准备食物':p.needs[2]<30?'清洁度偏低 · 去洗漱':''
       this.hud.draw(p,s,action,prompt,h.nav(),position)
     }
   }

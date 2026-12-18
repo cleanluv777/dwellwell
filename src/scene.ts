@@ -14,12 +14,13 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { LayerScene } from './layerScene'
+import { installCompat } from './compat'
 import { type Room } from './layerData'
 import { Resident } from './resident'
 import { CinemaScreen, Rain, Smoke, waterNormals } from './effects'
 import { SkyDome, skyPalettes } from './sky'
 import { applyGroundTexture, applyModelTextures, groundGeometry, loadSurfaceTextures, type SurfaceLibrary } from './materials'
-import { devices, home, incidents, initialState, lightingAt, waterLevel, layers, energy, activeAlert, rooms, smartRooms,
+import { assistance, devices, home, incidents, initialState, lightingAt, sensorLightingAt, sensorRooms, waterLevel, layers, energy, activeAlert, rooms, smartRooms, windowState, type SensorRoom, type WindowId,
   sunlight, tankCapacity, weather, type SmartRoom, type State } from './simulation'
 
 type Point = [number, number, number]
@@ -38,37 +39,42 @@ type Hook = { leaveLife(layer?:State['layer']):void; zone(id:string):void; pick(
 type Standard = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
 
 export const views: Record<string, { title: string; camera: Point; target: Point }> = {
-  overview: { title: '别墅总览', camera: [18.4, 16.9, 25.4], target: [0, .90, 2.15] },
-  exterior: { title: '南向外观', camera: [16, 4.8, 27.5], target: [0, 2.6, 2.2] },
-  plan: { title: '户型俯视', camera: [.01, 26.8, 2.1], target: [0, .10, .45] },
-  section: { title: '三维剖视', camera: [5, 16.6, 14.8], target: [0, .1, .35] },
-  living: { title: '客厅视点', camera: [-4.72, 1.76, 1.35], target: [-.23, 1.15, 3.21] },
-  window: { title: '客厅南窗', camera: [-3.7, 1.75, .6], target: [-3.25, 1.4, 4.1] },
-  kitchenWindow: { title: '厨房南窗', camera: [4.75, 1.8, .7], target: [4.58, 1.55, 4.1] },
-  vent: { title: '通风视点', camera: [-4.8, 2.35, .55], target: [1.1, 1.25, 3.0] },
-  primary: { title: '主卧视点', camera: [-2.46, 1.75, -2.27], target: [-4.83, 1.17, -2.21] },
-  study: { title: '次卧视点', camera: [1.36, 1.75, -2.24], target: [-1.03, 1.16, -2.19] },
-  kitchen: { title: '厨房视点', camera: [3.47, 1.75, 3.35], target: [6.08, 1.17, 2.53] },
-  smoke: { title: '厨房告警视点', camera: [3.46, 4.99, 5.62], target: [5.71, 1.01, 2.85] },
-  bath: { title: '卫生间视点', camera: [2.06, 1.32, -3.80], target: [2.22, .99, -2.07] },
-  roof: { title: '光伏屋顶', camera: [11.4, 11.44, 13.0], target: [1.26, 3.32, 1.10] },
-  garden: { title: '花园视点', camera: [-13.5, 7.2, 13.1], target: [-5.55, .90, 4.90] },
-  pool: { title: '泳池视点', camera: [-11.05, 6.10, 11.48], target: [-5.12, .16, 7.25] },
-  garage: { title: '车库视点', camera: [13.37, 4.90, 10.60], target: [8.77, 1.44, 3.64] },
-  harvest: { title: '雨水回收', camera: [-13.4, 9.2, 11.9], target: [-5.65, 2.15, 3.70] },
-  entry: { title: '入户视点', camera: [2.48, 1.75, 5.87], target: [2.48, 1.75, .18] },
+  overview: { title: '别墅总览', camera: [-16.5, 16.5, -25.5], target: [0, 1.0, -1.2] },
+  exterior: { title: '北向外景', camera: [-18, 7, -28], target: [0, 2.1, -1.2] },
+  plan: { title: '户型俯视', camera: [.01, 26.8, -.8], target: [0, .10, -2.0] },
+  section: { title: '三维剖视', camera: [5, 16.6, -8.5], target: [0, .1, -1.2] },
+  living: { title: '客厅视点', camera: [-1.80, 1.65, 5.40], target: [.50, 1.05, 2.40] },
+  window: { title: '客厅南窗', camera: [-.60, 1.7, 2.6], target: [-.60, 1.35, 6.0] },
+  kitchenWindow: { title: '厨房北窗', camera: [-1.30, 1.65, -4.1], target: [-1.30, 1.55, -6.0] },
+  vent: { title: '通风视点', camera: [-3.0, 2.3, .4], target: [-1.2, 1.2, -4.2] },
+  primary: { title: '主卧视点', camera: [2.80, 1.65, 5.20], target: [5.40, 1.05, 4.10] },
+  study: { title: '儿童房视点', camera: [2.50, 1.65, -.90], target: [4.70, 1.05, -2.60] },
+  room4: { title: '老人房1视点', camera: [-4.50, 1.65, -4.00], target: [-6.80, 1.28, -2.67] },
+  room1: { title: '老人房2视点', camera: [-4.50, 1.65, 4.00], target: [-6.80, 1.28, 2.45] },
+  room2: { title: '老人房1卫视点', camera: [-6.45, 1.55, -.50], target: [-5.13, 1.38, -1.50] },
+  room3: { title: '老人房2卫视点', camera: [-6.45, 1.55, 0], target: [-5.13, 1.38, .85] },
+  oldbath: { title: '老人浴室视点', camera: [-3.80, 1.65, -.25], target: [-3.80, 1.37, -1.60] },
+  kitchen: { title: '厨房视点', camera: [-2.40, 1.65, -4.25], target: [-.70, 1.05, -5.20] },
+  smoke: { title: '厨房告警视点', camera: [.60, 1.90, -2.80], target: [-1.80, 1.35, -5.10] },
+  bath: { title: '主卧卫生间视点', camera: [6.20, 1.65, 2.10], target: [4.95, 1.05, .55] },
+  roof: { title: '光伏屋顶', camera: [11.4, 11.44, 10.0], target: [1.2, 3.32, -.5] },
+  garden: { title: '花园视点', camera: [-14, 7.2, -20], target: [-6.5, .9, -9.2] },
+  pool: { title: '泳池视点', camera: [-14, 5.3, -23], target: [-4.8, 1.1, -9.6] },
+  garage: { title: '车库视点', camera: [14.37, 4.9, 10.6], target: [9.77, 1.44, 3.64] },
+  harvest: { title: '雨水回收', camera: [-15, 9.2, 8.5], target: [-9.8, 1.5, 2.5] },
+  entry: { title: '入户视点', camera: [2.4, 2.8, -23], target: [1.22, 1.45, -6.0] },
 }
 
 // Screen-facing views share the normal room buttons, but frame the monitor during playback.
 const cinemaViews: Partial<Record<string, { camera: Point; target: Point }>> = {
-  living: { camera: [-.75, 1.49, 1.63], target: [.04, 1.30, 3.88] },
-  primary: { camera: [-3.72, 1.60, -3.44], target: [-4.80, 1.31, -.83] },
-  study: { camera: [-.34, 1.55, -3.40], target: [-1.31, 1.32, -.84] },
+  living: { camera: [-.60, 1.50, 4.80], target: [1.85, 1.35, 1.62] },
+  primary: { camera: [6.20, 1.65, 4.34], target: [2.25, 1.55, 4.34] },
+  study: { camera: [4.53, 1.50, -1.60], target: [4.53, 1.30, -3.60] },
 }
 
 const ROOT = import.meta.env.BASE_URL + 'models/'
 const TEXTURE_ROOT = import.meta.env.BASE_URL + 'textures/'
-const FLOOR = .193
+const FLOOR = .161
 const up = new THREE.Vector3(0, 1, 0)
 const toVector = (p: Point) => new THREE.Vector3(...p)
 function floorPlane(width: number, depth: number, material: THREE.MeshBasicMaterial) {
@@ -132,6 +138,16 @@ export class HouseScene {
     return { id: id as SmartRoom, room, light, opening: .82, brightness: 85, kelvin: 4100,
       diffuser: undefined as Standard | undefined, screen: undefined as Standard | undefined }
   })
+  private readonly sensorLights = Object.entries(sensorRooms).map(([id, room]) => {
+    const light = new THREE.PointLight(0xffd2a3, 0, 3.6, 2)
+    light.position.set(...room.position)
+    const material = new THREE.MeshStandardMaterial({
+      color: '#f7f1e4', emissive: '#ffd39a', emissiveIntensity: 0, roughness: .55,
+    })
+    const fixture = new THREE.Mesh(new THREE.CylinderGeometry(.16, .17, .045, 24), material)
+    fixture.position.set(room.position[0], room.position[1], room.position[2])
+    return { id: id as SensorRoom, light, material, fixture }
+  })
   private readonly bedside=[new THREE.PointLight(0xffbc78,0,2),new THREE.PointLight(0xffbc78,0,2)] // 两盏暖色床头灯，初始关闭、照射范围 2 米。
   private readonly cinema = new CinemaScreen()
   private readonly rain = new Rain()
@@ -159,10 +175,12 @@ export class HouseScene {
   private kitchenWindowAmount = 0
   private windowSash?: THREE.Group
   private kitchenSash?: THREE.Group
+  private readonly extraWindows = new Map<WindowId, { object: THREE.Object3D; axis: 'x' | 'y'; angle: number }>()
+  private readonly extraWindowAmounts = new Map<WindowId, number>()
   private readonly waterGauge = new THREE.Mesh(new THREE.BoxGeometry(.082, .66, .018),
     new THREE.MeshBasicMaterial({ color: '#59c6ea', toneMapped: false }))
-  private readonly poolAlarm = new Flow([[-8.53,.18,6.06],[-2.30,.18,6.06],[-2.30,.18,9.35],
-    [-8.53,.18,9.35],[-8.53,.18,6.06]], 0xfd562d)
+  private readonly poolAlarm = new Flow([[-8.70,.18,-10.02],[-2.16,.18,-10.02],[-2.16,.18,-13.38],
+    [-8.70,.18,-13.38],[-8.70,.18,-10.02]], 0xfd562d)
   private readonly alarmLight = new THREE.PointLight(0xff4336, 11, 3.3, 2)
   private readonly roomMaps = new Map<string, THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>>()
   life?:Life
@@ -172,46 +190,43 @@ export class HouseScene {
   private readonly positions = new Map(rooms.map(room => [room.id, new THREE.Vector3(room.position[0], .24, room.position[1])]))
   // Put static duration labels beside the main clusters instead of on top of them.
   private readonly activityAnchors = new Map([
-    ['primary', new THREE.Vector3(-5.59, .24, -1.52)],
-    ['study', new THREE.Vector3(.72, .24, -2.42)],
-    ['living', new THREE.Vector3(-5.25, .24, 1.57)],
-    ['dining', new THREE.Vector3(2.68, .24, 1.32)],
-    ['kitchen', new THREE.Vector3(5.25, .24, 1.32)],
-    ['bath', new THREE.Vector3(3.56, .24, -3.19)],
-    ['hall', new THREE.Vector3(.87, .24, .03)],
+    ['primary', new THREE.Vector3(4.5, .24, 4.0)],
+    ['study', new THREE.Vector3(4.5, .24, -2.5)],
+    ['living', new THREE.Vector3(-.6, .24, 2.8)],
+    ['dining', new THREE.Vector3(-.6, .24, -1.8)],
+    ['kitchen', new THREE.Vector3(-1.4, .24, -4.9)],
+    ['bath', new THREE.Vector3(5.8, .24, 1.2)],
+    ['hall', new THREE.Vector3(1.2, .24, -4.8)],
   ])
   private readonly tags = new Map<string, HTMLElement>()
   private readonly deck = new Map<string, THREE.Object3D>()
   private readonly selectable = new Map<THREE.Object3D, string>()
   private readonly materialDefaults = new Map<Standard, { color: THREE.Color; glow: THREE.Color; gain: number }>()
-  private readonly pvFlow = new Flow([[2.09,5.31,1.0],[5.68,5.31,1.0],[5.68,3.31,4.49],[5.68,1.47,4.33],
-    [5.68,1.47,-3.48],[5.68,1.45,.14],[3.7,1.45,.14]], 0x28c890)
-  private readonly gridFlow = new Flow([[7.78,1.92,4.28],[6.68,1.92,4.28],[6.68,1.42,-1.43],
-    [6.15,1.42,-1.43],[6.15,1.42,.60],[3.7,1.42,.60]], 0xf5ab4f)
+  private readonly pvFlow = new Flow([[2.05,5.31,1.35],[2.05,5.31,3.0],[3.0,1.42,-5.4],
+    [3.78,1.42,-4.2],[1.55,1.42,-4.55]], 0x28c890)
+  private readonly gridFlow = new Flow([[10.55,1.92,4.35],[3.78,1.42,-4.2],[1.55,1.42,-4.55]], 0xf5ab4f)
   // 光伏发电超出家庭负载时，余电反向送回电网。
-  private readonly exportFlow = new Flow([[3.7,1.42,.60],[6.15,1.42,.60],[6.15,1.42,-1.43],
-    [6.68,1.42,-1.43],[6.68,1.92,4.28],[7.78,1.92,4.28]], 0x5b8def)
-  private readonly rainFlow = new Flow([[-2.47,5.68,.62],[-2.47,3.26,4.54],[-6.90,3.20,4.54],
-    [-6.90,.51,4.50],[-6.90,.51,3.71],[-7.33,.73,3.71]], 0x4bc6ed)
-  private readonly irrigationFlow = new Flow([[-7.33,.25,4.07],[-7.76,.23,4.08],[-7.77,.14,5.15],
-    [-9.05,.14,5.15],[-9.08,.14,3.69],[-9.37,.16,2.70]], 0x8de9c4)
-  private readonly ventIn = new Flow([[-3.98,1.15,5.40],[-3.98,1.25,4.10],[-3.98,1.25,3.20],
-    [-3.35,1.35,2.50],[-2.35,1.55,1.30],[-2.35,2.15,1.30]], 0x5fc8ff,
+  private readonly exportFlow = new Flow([[1.55,1.42,-4.55],[3.78,1.42,-4.2],[10.55,1.92,4.35]], 0x5b8def)
+  private readonly rainFlow = new Flow([[2.05,5.70,1.35],[2.05,4.20,-1.5],[-6.4,2.40,-5.2],
+    [-8.5,.78,-7.1],[-8.8,.72,-7.5]], 0x4bc6ed)
+  private readonly irrigationFlow = new Flow([[-8.8,.25,-7.1],[-8.8,.14,-6.2],[-9.2,.14,-4.7],
+    [-9.8,.16,-3.5]], 0x8de9c4)
+  private readonly ventIn = new Flow([[-.6,1.15,5.85],[-.6,1.30,3.5],[-.6,1.50,1.2],
+    [-.8,1.75,.2],[-1.0,2.15,.2]], 0x5fc8ff,
     { tube: .005, dot: .018, count: 24, opacity: .36, speed: .16, depthTest: true })
-  private readonly ventOut = new Flow([[-2.35,2.30,1.30],[-3.10,2.32,2.30],[-3.80,2.28,3.30],
-    [-3.98,2.25,4.10],[-3.98,2.25,5.40]], 0xffb45c,
+  private readonly ventOut = new Flow([[-1.0,2.15,.2],[-.8,1.75,.2],[-.6,1.5,1.2],
+    [-.6,2.25,3.5],[-.6,2.25,5.85]], 0xffb45c,
     { tube: .005, dot: .018, count: 20, opacity: .34, speed: .13, depthTest: true })
-  private readonly kitchenVentIn = new Flow([[4.33,1.50,5.40],[4.33,1.55,4.10],[4.33,1.50,3.20],
-    [3.65,1.55,2.40],[3.20,1.65,1.80]], 0x5fc8ff,
+  private readonly kitchenVentIn = new Flow([[-1.30,1.50,-5.85],[-1.30,1.55,-4.3],[-1.0,1.55,-2.7],
+    [-.8,1.65,-1.4]], 0x5fc8ff,
     { tube: .005, dot: .018, count: 20, opacity: .36, speed: .16, depthTest: true })
-  private readonly kitchenVentOut = new Flow([[3.20,2.30,1.80],[3.70,2.32,2.60],[4.15,2.28,3.40],
-    [4.33,2.25,4.10],[4.33,2.25,5.40]], 0xffb45c,
+  private readonly kitchenVentOut = new Flow([[-.8,2.30,-1.4],[-1.0,2.28,-2.7],[-1.3,2.25,-4.3],
+    [-1.3,2.25,-5.85]], 0xffb45c,
     { tube: .005, dot: .018, count: 18, opacity: .34, speed: .13, depthTest: true })
-  private readonly ventCrossIn = new Flow([[-3.98,1.15,5.40],[-3.98,1.25,4.10],[-3.98,1.25,3.20],
-    [-2.60,1.35,2.50],[-1.00,1.40,2.20],[1.40,1.40,2.20],[3.20,1.45,2.50],
-    [4.15,1.50,3.20],[4.33,1.55,3.95]], 0x5fc8ff,
+  private readonly ventCrossIn = new Flow([[-.60,1.15,5.85],[-.60,1.25,3.4],[-.60,1.40,1.0],
+    [-.80,1.40,-1.8],[-1.20,1.45,-3.9],[-1.30,1.55,-5.85]], 0x5fc8ff,
     { tube: .005, dot: .018, count: 30, opacity: .36, speed: .14, depthTest: true })
-  private readonly ventCrossOut = new Flow([[4.33,1.65,3.95],[4.33,1.65,4.10],[4.33,1.65,5.40]], 0xffb45c,
+  private readonly ventCrossOut = new Flow([[-1.30,1.65,-5.85],[-1.30,1.65,-4.3],[-1.30,1.65,-5.85]], 0xffb45c,
     { tube: .005, dot: .018, count: 12, opacity: .38, speed: .15, depthTest: true })
   private readonly flows = [
     this.pvFlow, this.gridFlow, this.exportFlow, this.rainFlow, this.irrigationFlow,
@@ -219,7 +234,7 @@ export class HouseScene {
     this.ventCrossIn, this.ventCrossOut, this.poolAlarm,
   ] as const
   private readonly ray = new THREE.Raycaster()
-  private readonly floor = new THREE.Plane(up,-.204)
+  private readonly floor = new THREE.Plane(up,-.171)
   private readonly probe = document.getElementById('probe')!
   private readonly compass = document.querySelector<HTMLElement>('.compass span')!
   private readonly look = new THREE.Vector3()
@@ -293,15 +308,17 @@ export class HouseScene {
     this.sun.shadow.bias = -.00021
     this.sun.shadow.normalBias = .025
     this.sun.shadow.radius = 2
-    this.alarmLight.position.set(2.08, 2.30, -2.19)
+    this.alarmLight.position.set(4.78, 2.30, 1.50)
     this.alarmLight.visible = false
-    this.waterGauge.position.set(-7.33, .39, 4.045)
+    this.waterGauge.position.set(-8.80, .39, -6.95)
     this.world.add(ground, this.sun, this.sun.target, this.fill, this.alarmLight,
       this.skyDome.mesh, ...this.flows.map(flow => flow.group),
       this.rain.drops, this.rain.ripples, this.smoke.group, this.waterGauge,
-      ...this.roomLights.map(fixture => fixture.light))
-    this.bedside[0].position.set(-3.295,1.10,-3.27) // 主卧右侧床头柜。
-    this.bedside[1].position.set(.21,1.10,-3.29) // 次卧右侧床头柜。
+      ...this.roomLights.map(fixture => fixture.light),
+      ...this.sensorLights.map(sensor => sensor.light),
+      ...this.sensorLights.map(sensor => sensor.fixture))
+    this.bedside[0].position.set(6.68,1.10,3.10) // 主卧床头柜。
+    this.bedside[1].position.set(4.73,1.10,-1.14) // 儿童房床头柜。
     this.world.add(this.analysis.group, this.halo,...this.bedside)
 
     for (const room of rooms) {
@@ -346,7 +363,8 @@ export class HouseScene {
   async load(state=this.state) {
     this.state=state
     const mtl = new MTLLoader().loadAsync(ROOT + 'stool.mtl')
-    const [villa, fbx, stool, blockers, sunnyHdr, overcastHdr, surfaces] = await Promise.all([
+    const [villa, legacy, fbx, stool, blockers, sunnyHdr, overcastHdr, surfaces] = await Promise.all([
+      new GLTFLoader().loadAsync(ROOT + 'dwellwell-walls.glb'),
       new GLTFLoader().loadAsync(ROOT + 'dwellwell.glb'),
       new FBXLoader().loadAsync(ROOT + 'resident.fbx'),
       mtl.then(materials => {
@@ -363,6 +381,7 @@ export class HouseScene {
     ])
     this.model = villa.scene
     this.world.add(this.model)
+    installCompat(this.model, legacy.scene)
     if (surfaces) {
       this.surfaces = surfaces
       applyModelTextures(this.model, surfaces)
@@ -371,7 +390,7 @@ export class HouseScene {
     this.blockers = blockers
     const fixtures = this.roomLights.flatMap(({ room: { fixture } }) =>
       ['Left', 'Right'].map(side => (fixture === 'Living' ? 'Curtain' : fixture + 'Curtain') + side))
-    for (const name of ['Roof', 'GarageRoof', 'GarageDoor', 'SouthFacade', 'EastFacade',
+    for (const name of ['Roof', 'GarageRoof', 'GarageDoor', 'SouthFacade', 'EastFacade', 'NorthFacade', 'WestFacade',
       ...fixtures, ...devices.map(d => d.node)]) {
       const object = this.model.getObjectByName(name)
       if (!object) throw new Error('模型缺少节点 ' + name)
@@ -406,11 +425,14 @@ export class HouseScene {
     }
     const rightCurtain = this.deck.get('CurtainRight')!
     this.selectable.set(rightCurtain, 'curtain')
-    stool.position.set(.57, .165, -1.90)
+    stool.position.set(6.0, .165, -2.72)
+    stool.userData.baseX = 6.0
     stool.rotation.y = Math.PI / 9
     this.world.add(stool)
     this.resident = new Resident(fbx, this.deck.get('CallButton')!)
     this.world.add(this.resident)
+    const deskChair = this.model.getObjectByName('Room8DeskChair')
+    if (deskChair) deskChair.visible = false
     for (const root of [this.model, stool]) {
       root.traverse(object => {
         const mesh = object as Standard
@@ -471,21 +493,62 @@ export class HouseScene {
     windowNode.remove(glass)
     this.windowSash = living.open
 
-    const south = this.deck.get('SouthFacade')
-    if (!south) throw new Error('模型缺少南立面')
-    const combined = south.children.find(child => child.userData.name === 'SouthFacade glass')
-    if (combined) south.remove(combined)
+    const north = this.deck.get('NorthFacade')
+    if (!north) throw new Error('模型缺少北立面')
+    // The new plan has a north-wall kitchen window.  Its static merged glass is
+    // kept, and the operable sash group is layered over it.
     const kitchen = this.sashes(
-      new THREE.Box3(new THREE.Vector3(3.78, 1.13, 4.1), new THREE.Vector3(5.98, 2.54, 4.1)),
+      new THREE.Box3(new THREE.Vector3(-1.85, .90, -5.98), new THREE.Vector3(-.75, 2.40, -5.98)),
       2, 0, glassMaterial, trimMaterial, 'KitchenWindowSashes',
     )
-    south.add(kitchen.group)
+    north.add(kitchen.group)
     this.kitchenSash = kitchen.open
-    const entryGlass = new THREE.Mesh(new THREE.BoxGeometry(.051, 2.15, .93), glassMaterial)
-    entryGlass.name = 'EntryDoorGlass'
-    entryGlass.position.set(3.105, 1.25, 4.55)
-    entryGlass.receiveShadow = true
-    south.add(entryGlass)
+
+    // Primary (south) and study (east) were fixed panes in the wall model.
+    // Add a readable sliding sash layer so the two remaining rooms can be
+    // switched independently like the other rooms.
+    const south = this.deck.get('SouthFacade')
+    const east = this.deck.get('EastFacade')
+    if (!south || !east) throw new Error('模型缺少南/东立面')
+    const primary = this.sashes(
+      new THREE.Box3(new THREE.Vector3(0, .90, 0), new THREE.Vector3(1.90, 2.40, 0)),
+      2, 0, glassMaterial, trimMaterial, 'PrimaryWindowSashes',
+    )
+    primary.group.position.set(3.575, 0, 6)
+    south.add(primary.group)
+    this.registerExtraWindow('primary', primary.open, 1.28)
+    const study = this.sashes(
+      new THREE.Box3(new THREE.Vector3(0, .90, 0), new THREE.Vector3(1.90, 2.40, 0)),
+      2, 0, glassMaterial, trimMaterial, 'StudyWindowSashes',
+    )
+    study.group.position.set(7, 0, -3.05)
+    study.group.rotation.y = -Math.PI / 2
+    east.add(study.group)
+    this.registerExtraWindow('study', study.open, 1.28)
+
+    // Existing tilt/turn and awning sashes.  The kitchen base awning is the
+    // static copy behind the 1.4 overlay; hide it to avoid a double sash.
+    const kitchenBase = this.model!.getObjectByName('BathWindowAwning')
+    if (kitchenBase) kitchenBase.visible = false
+    this.registerExistingWindow('room7', 'BathWindowAwning001')
+    this.registerExistingWindow('bath', 'BathWindowAwning002')
+    this.registerExistingWindow('room3', 'BathWindowAwning003')
+    this.registerExistingWindow('room2', 'BathWindowAwning004')
+    this.registerExistingWindow('room4', 'Tilt-turn_sash')
+    this.registerExistingWindow('room1', 'Tilt-turn_sash001')
+  }
+
+  private registerExtraWindow(id: WindowId, object: THREE.Object3D, angle: number) {
+    this.extraWindows.set(id, { object, axis: 'y', angle: -angle })
+  }
+
+  private registerExistingWindow(id: WindowId, name: string) {
+    const object = this.model!.getObjectByName(name)
+    if (!object) return
+    const axis = Math.abs(object.rotation.x) > Math.abs(object.rotation.y) ? 'x' : 'y'
+    const sign = Math.sign(object.rotation[axis] || object.rotation.x || object.rotation.y) || 1
+    this.extraWindows.set(id, { object, axis, angle: sign * .5 })
+    object.rotation[axis] = 0
   }
 
   private sashes(bounds: THREE.Box3, panes: number, openIndex: number,
@@ -546,11 +609,15 @@ export class HouseScene {
     this.fill.color.set(rainy ? '#d1dfee' : '#f2f5ef')
     this.fill.intensity = rainy ? .94 : .93 + .53 * day.factor
     this.world.environmentIntensity = .16 + .16 * day.factor
-    for (const name of ['Roof', 'GarageRoof', 'SouthFacade', 'EastFacade']) {
+    for (const name of ['Roof', 'GarageRoof']) {
+      const target = this.deck.get(name)
+      if (target) target.visible = !state.cutaway && !state.roofHidden
+    }
+    for (const name of ['SouthFacade', 'EastFacade', 'NorthFacade', 'WestFacade']) {
       const target = this.deck.get(name)
       if (target) target.visible = !state.cutaway
     }
-    const event = incidents[state.incident]
+    const event = state.incident === 'assistance' ? assistance(state) : incidents[state.incident]
     const running = activeAlert(state)
     this.alarmLight.visible = running
     this.alarmLight.position.set(...event.position)
@@ -771,8 +838,8 @@ export class HouseScene {
     this.camera.updateProjectionMatrix()
     this.tween = undefined
     this.controls.enabled = false
-    this.camera.position.copy(toVector(views.entry.camera))
-    this.yaw = 0
+    this.camera.position.set(1.2, 1.7, -7.6)
+    this.yaw = Math.PI
     this.pitch = 0
     this.walk(0)
     // 聚焦画布，preventScroll 保持页面滚动位置。
@@ -1137,12 +1204,19 @@ export class HouseScene {
     this.garageClose = THREE.MathUtils.lerp(this.garageClose, closing ? 1 : 0, this.state.paused ? (this.life?.active?0:1) : 1 - Math.exp(-step * 4))
     const door = this.deck.get('GarageDoor')
     if (door) door.rotation.x = -this.garageClose * Math.PI / 2
-    const livingOpening = this.state.windowOpen
+    const livingOpening = windowState(this.state, 'living')
     this.windowOpenAmount = THREE.MathUtils.lerp(this.windowOpenAmount, livingOpening ? 1 : 0, this.state.paused ? 1 : 1 - Math.exp(-step * 7))
     if (this.windowSash) this.windowSash.rotation.y = -this.windowOpenAmount * 1.28
-    const kitchenOpening = this.state.kitchenWindowOpen
+    const kitchenOpening = windowState(this.state, 'kitchen')
     this.kitchenWindowAmount = THREE.MathUtils.lerp(this.kitchenWindowAmount, kitchenOpening ? 1 : 0, this.state.paused ? 1 : 1 - Math.exp(-step * 7))
     if (this.kitchenSash) this.kitchenSash.rotation.y = -this.kitchenWindowAmount * 1.28
+    for (const [id, opening] of this.extraWindows) {
+      const current = this.extraWindowAmounts.get(id) ?? 0
+      const target = windowState(this.state, id) ? 1 : 0
+      const next = THREE.MathUtils.lerp(current, target, this.state.paused ? 1 : 1 - Math.exp(-step * 7))
+      this.extraWindowAmounts.set(id, next)
+      opening.object.rotation[opening.axis] = next * opening.angle
+    }
     this.updateWater(step)
     for (const flow of this.flows) flow.update(seconds)
     this.camera.updateMatrixWorld()
@@ -1191,9 +1265,10 @@ export class HouseScene {
       fixture.brightness = THREE.MathUtils.lerp(fixture.brightness, lit.brightness, smoothing)
       fixture.kelvin = THREE.MathUtils.lerp(fixture.kelvin, settings.kelvin, smoothing)
       const prefix = fixture.room.fixture === 'Living' ? 'Curtain' : fixture.room.fixture + 'Curtain'
+      const axis = fixture.id === 'study' ? 'z' : 'x'
       for (const side of ['Left', 'Right']) {
         const curtain = this.deck.get(prefix + side)
-        if (curtain) curtain.scale.x = 1 - fixture.opening * .84
+        if (curtain) curtain.scale[axis] = 1 - fixture.opening * .84
       }
       const brightness = fixture.brightness
       fixture.light.intensity = brightness * (fixture.id === 'living' ? .24 : .141)
@@ -1202,7 +1277,15 @@ export class HouseScene {
         fixture.diffuser.material.emissive.copy(fixture.light.color)
         fixture.diffuser.material.emissiveIntensity = brightness / 125
       }
-      if (fixture.screen) fixture.screen.material.emissiveIntensity = settings.screen ? .86 : 0
+      if (fixture.screen) {
+        fixture.screen.material.emissiveIntensity = settings.screen ? .86 : 0
+        if (fixture.id === 'primary') fixture.screen.visible = settings.screen
+      }
+    }
+    for (const sensor of this.sensorLights) {
+      const on = sensorLightingAt(this.state, sensor.id)
+      sensor.light.intensity = THREE.MathUtils.lerp(sensor.light.intensity, on ? 1.15 : 0, smoothing)
+      sensor.material.emissiveIntensity = THREE.MathUtils.lerp(sensor.material.emissiveIntensity, on ? .85 : 0, smoothing)
     }
   }
 
@@ -1226,7 +1309,9 @@ export class HouseScene {
     for (const [id, tag] of this.tags) {
       const activity = this.state.layer === 'activity'
       const empty = activity && !this.analysis.readings.get(id)?.value && o.focus !== id
-      if (!show || (empty && !(activeAlert(this.state) && incidents[this.state.incident].room === id))) {
+      const incidentRoom = this.state.incident === 'assistance'
+        ? assistance(this.state).room : incidents[this.state.incident].room
+      if (!show || (empty && !(activeAlert(this.state) && incidentRoom === id))) {
         tag.hidden = true
         continue
       }
@@ -1234,7 +1319,9 @@ export class HouseScene {
       this.labelClip.copy(anchor ?? this.positions.get(id)!).project(this.activeCamera)
       const { x, y, z } = this.labelClip
       tag.hidden = z > 1 || Math.abs(x) > .94 || Math.abs(y) > .86
-      const active = id === incidents[this.state.incident].room && ['pending', 'confirmed'].includes(this.state.alert)
+      const active = id === (this.state.incident === 'assistance'
+        ? assistance(this.state).room : incidents[this.state.incident].room)
+        && ['pending', 'confirmed'].includes(this.state.alert)
       tag.classList.toggle('alert', active)
       if (tag.hidden) continue
       let left = (x * .5 + .5) * width

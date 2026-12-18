@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DwellWell 功能核对 · 旧版 vs 新版</title>
+<style>
+:root{--ink:#17352d;--muted:#61736b;--line:#d9e4dd;--bg:#f4f7f3;--card:#fff;--green:#2f6f55;--old:#7b5b3e;--new:#2f6f55}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","Segoe UI",sans-serif;line-height:1.55}
+.wrap{max-width:1320px;margin:0 auto;padding:34px 24px 70px}
+header{background:linear-gradient(135deg,#17352d,#2e5f49);color:#f4fbf6;border-radius:18px;padding:28px 30px;box-shadow:0 10px 30px #1d483326}
+h1{margin:0 0 6px;font-size:28px;letter-spacing:.02em} header p{margin:0;color:#cfe2d7;font-size:14px}
+.badges{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.badge{background:#ffffff18;border:1px solid #ffffff35;border-radius:999px;padding:6px 13px;font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.stat b{display:block;font-size:23px;color:var(--green)} .stat span{font-size:13px;color:var(--muted)}
+h2{font-size:20px;margin:34px 0 12px} .table{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:12px 15px;border-bottom:1px solid #e7eee9;font-size:14px;vertical-align:top}
+th{background:#edf5ef;color:#315442;font-weight:600} tr:last-child td{border-bottom:0}
+.old{color:var(--old)} .new{color:var(--new)} .ok{color:#2f7a57;font-weight:600}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.pair figure{margin:0}.pair img{display:block;width:100%;height:auto;border-radius:9px;border:1px solid #e1ebe4}
+.pair figcaption{font-size:13px;color:var(--muted);margin-top:8px}.pair .tag{display:inline-block;border-radius:6px;padding:1px 7px;margin-right:6px;font-size:12px;font-weight:700}
+.tag-o{background:#f5ece2;color:#7b5b3e}.tag-n{background:#e3f2e9;color:#2f6f55}
+.note{background:#fff8e8;border:1px solid #eedcb7;border-radius:12px;padding:14px 16px;color:#6d5628;font-size:14px;margin-top:16px}
+.tests{display:grid;grid-template-columns:1fr 1fr;gap:10px}.test{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;display:flex;justify-content:space-between;gap:10px}
+.test b{color:#2f7a57}.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.links a{display:inline-block;background:#e7f1ea;color:#275a42;text-decoration:none;border-radius:9px;padding:9px 14px;font-size:14px}
+footer{margin-top:28px;color:var(--muted);font-size:12px}
+@media(max-width:900px){.grid,.pair,.tests{grid-template-columns:1fr}.wrap{padding:18px 12px 40px}}
+</style></head><body><div class="wrap">
+<header>
+ <h1>DwellWell 功能核对 · 旧版 1.4.0 vs 新 15 空间户型</h1>
+ <p>本地对比页 · 旧版基线 46e3429 · 新版本地工程 local/new-house-walls · 仅本地查看，未提交、未上传</p>
+ <div class="badges">
+  <span class="badge">6/6 模式</span><span class="badge">旧 19 / 新 24 视点 · 主菜单 10</span><span class="badge">12/12 设备</span>
+ <span class="badge">35/35 生活站点</span><span class="badge">3/3 智能房间</span><span class="badge">8 → 15 空间</span>
+  <span class="badge">3 个传感器</span><span class="badge">2 路淋浴</span><span class="badge">5 个求助点</span><span class="badge">10 扇可控窗</span>
+ </div>
+</header>
+<div class="grid">
+ <div class="stat"><b>12/12</b><span>设备 ID / 名称 / 挂点节点与旧版完全一致</span></div>
+ <div class="stat"><b>35 + 1</b><span>生活站点与泳池出口数量、ID、动作列表一致</span></div>
+ <div class="stat"><b>0</b><span>新版全模式 / 全视点 / 全设备 / 全图层审计中的页面错误</span></div>
+ <div class="stat"><b>15</b><span>新版房间表；旧 8 个功能房间 ID 全部保留</span></div>
+</div>
+<h2>逐项对照</h2>
+<div class="table"><table><thead><tr><th style="width:22%">功能</th><th class="old" style="width:15%">旧版</th><th class="new" style="width:15%">新版</th><th>结论</th></tr></thead><tbody>
+<tr><td>模式</td><td class="old">6</td><td class="new">6</td><td>一致：总览 / 安全 / 舒适 / 绿色 / 智慧 / 模拟生活</td></tr><tr><td>预设视点</td><td class="old">19</td><td class="new">24（主菜单 10）</td><td>新增老人房1、老人房2、两个老人卫、老人浴室视点；2 个方向标题改为北向外景、厨房北窗，次卧改为儿童房</td></tr><tr><td>可定位设备</td><td class="old">12</td><td class="new">12</td><td>ID、名称、挂点节点完全一致</td></tr><tr><td>图层</td><td class="old">5</td><td class="new">5</td><td>关闭 + 温度 / 相对湿度 / PM2.5 / 活动热力</td></tr><tr><td>智能房间</td><td class="old">3</td><td class="new">3</td><td>客厅 / 主卧 / 儿童房</td></tr><tr><td>安全事件</td><td class="old">4</td><td class="new">4</td><td>求助 / 烟雾 / 泳池 / 车库</td></tr><tr><td>老人求助位置</td><td class="old">主卧卫生间</td><td class="new">老人房1</td><td>主卧卫生间求助按钮已移除；老人房、两个老人卫、老人浴室共 5 个拉绳求助点</td></tr><tr><td>自然通风窗</td><td class="old">2</td><td class="new">2</td><td>客厅南窗 + 厨房北窗；同时开启形成对流</td></tr><tr><td>自动导览 / 手动导览</td><td class="old">有</td><td class="new">有</td><td>通过 1.4.0 自动导览回归测试</td></tr><tr><td>自由漫游</td><td class="old">有</td><td class="new">有</td><td>北入口出生；墙体、门、泳池、车库均可导航</td></tr><tr><td>模拟生活站点</td><td class="old">35 + 泳池出口</td><td class="new">35 + 泳池出口</td><td>ID 与动作列表逐项一致</td></tr><tr><td>空间标签</td><td class="old">8</td><td class="new">15</td><td>旧 8 个功能房间 ID 全部保留，新增 7 个空间</td></tr><tr><td>主模型文件</td><td class="old">dwellwell.glb</td><td class="new">dwellwell-walls.glb</td><td>旧 GLB 仅作兼容挂点来源，不渲染</td></tr></tbody></table></div>
+<h2>画面并排看</h2>
+<div class="pair" id="overview"><figure><span class="tag tag-o">旧版</span><figcaption style="margin:0 0 6px">旧版 1.4.0 原户型与应用壳层</figcaption><img src="old-overview.png" alt="旧版 总览"></figure><figure><span class="tag tag-n">新版</span><figcaption style="margin:0 0 6px">新版 15 空间户型与应用壳层</figcaption><img src="new-overview.png" alt="新版 总览"></figure></div><div class="pair" id="plan"><figure><span class="tag tag-o">旧版</span><figcaption style="margin:0 0 6px">8 个功能房间标签；旧南向入口、南侧泳池</figcaption><img src="old-plan.png" alt="旧版 户型俯视"></figure><figure><span class="tag tag-n">新版</span><figcaption style="margin:0 0 6px">15 个空间标签；北侧入口、北移泳池、东移车库</figcaption><img src="new-plan.png" alt="新版 户型俯视"></figure></div><div class="pair" id="living"><figure><span class="tag tag-o">旧版</span><figcaption style="margin:0 0 6px">旧客厅与旧电视墙</figcaption><img src="old-living.png" alt="旧版 客厅视点"></figure><figure><span class="tag tag-n">新版</span><figcaption style="margin:0 0 6px">新客厅：满墙南窗、阳台区、东墙电视背景墙</figcaption><img src="new-living.png" alt="新版 客厅视点"></figure></div><div class="pair" id="smart"><figure><span class="tag tag-o">旧版</span><figcaption style="margin:0 0 6px">3 间智能房、设备/场景/存在感应</figcaption><img src="old-smart.png" alt="旧版 智慧模式"></figure><figure><span class="tag tag-n">新版</span><figcaption style="margin:0 0 6px">同样 3 间智能房与全部 1.4.0 操作</figcaption><img src="new-smart.png" alt="新版 智慧模式"></figure></div><div class="pair" id="safety"><figure><span class="tag tag-o">旧版</span><figcaption style="margin:0 0 6px">卫生间求助入口与设备定位</figcaption><img src="old-safety.png" alt="旧版 安全模式"></figure><figure><span class="tag tag-n">新版</span><figcaption style="margin:0 0 6px">老人房1求助入口，设备可点击</figcaption><img src="new-safety.png" alt="新版 安全模式"></figure></div><div class="pair" id="life"><figure><span class="tag tag-o">旧版</span><figcaption style="margin:0 0 6px">旧户型入口与 35 个生活站点</figcaption><img src="old-life.png" alt="旧版 模拟生活"></figure><figure><span class="tag tag-n">新版</span><figcaption style="margin:0 0 6px">新户型玄关、35 个生活站点、新导航</figcaption><img src="new-life.png" alt="新版 模拟生活"></figure></div><div class="pair" id="walk"><figure><span class="tag tag-o">旧版</span><figcaption style="margin:0 0 6px">旧入口出生点</figcaption><img src="old-walk.png" alt="旧版 室内漫游"></figure><figure><span class="tag tag-n">新版</span><figcaption style="margin:0 0 6px">新北侧入口出生点</figcaption><img src="new-walk.png" alt="新版 室内漫游"></figure></div><h2>自动化核对</h2><div class="tests">
+ <div class="test"><span>npm test</span><b>43 / 43</b></div>
+ <div class="test"><span>npm run test:life</span><b>35 / 35</b></div>
+ <div class="test"><span>npm run test:walk</span><b>19 / 19</b></div>
+ <div class="test"><span>npm run test:ui</span><b>18 / 18</b></div>
+ <div class="test"><span>npm run build</span><b>通过</b></div>
+ <div class="test"><span>walls-viewer</span><b>errors: []</b></div>
+ <div class="test"><span>Life 生产构建烟测</span><b>入口 / 餐厅 60 FPS</b></div>
+ <div class="test"><span>全功能浏览器审计</span><b>errors: []</b></div>
+</div>
+<div class="note">
+<b>说明：</b>旧版仅用于本地并排对照，运行在临时对比目录；新版主模型是 dwellwell-walls.glb。旧 dwellwell.glb 仍被隐藏加载，作为 1.4.0 设备/屏幕/模拟生活挂点的兼容层，不参与画面渲染。新版 15 个房间中有 8 个承载原 1.4.0 功能房间，另外 7 个为老人房、浴室、儿童房卫生间、衣帽间等空间的标签与热力面。
+</div>
+<div class="links"><a href="http://127.0.0.1:4173/" target="_blank">打开新版应用</a><a href="http://127.0.0.1:4176/" target="_blank">打开旧版对比（临时）</a><a href="runtime-audit.json" target="_blank">新版运行时审计 JSON</a><a href="audit.json" target="_blank">旧/新 UI 计数 JSON</a></div>
+<footer>本地生成 · 对照页截图 1440×900 · 旧版 1.4.0 基线 = cleanluv777/dwellwell 46e3429</footer>
+</div></body></html>

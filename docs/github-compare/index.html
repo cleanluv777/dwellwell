@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DwellWell · 当前 GitHub 与本工程功能对比</title>
+<style>
+:root{--ink:#17352d;--muted:#61736b;--line:#d9e4dd;--bg:#f4f7f3;--card:#fff;--green:#2f6f55;--old:#7b5b3e;--amber:#8a5a20}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","Segoe UI",sans-serif;line-height:1.55}
+.wrap{max-width:1320px;margin:0 auto;padding:30px 24px 70px}
+header{background:linear-gradient(135deg,#17352d,#2e5f49);color:#f4fbf6;border-radius:18px;padding:28px 30px;box-shadow:0 10px 30px #1d483326}
+h1{margin:0 0 8px;font-size:27px;letter-spacing:.01em}header p{margin:4px 0;color:#cfe2d7;font-size:13px}
+.badges{display:flex;flex-wrap:wrap;gap:9px;margin-top:17px}.badge{background:#ffffff18;border:1px solid #ffffff35;border-radius:999px;padding:6px 12px;font-size:13px}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 17px}.stat b{display:block;font-size:21px;color:var(--green)}.stat span{font-size:13px;color:var(--muted)}
+h2{font-size:20px;margin:32px 0 12px}h3{font-size:15px;margin:0 0 6px}
+.table{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 13px;border-bottom:1px solid #e7eee9;font-size:13.5px;vertical-align:top}th{background:#edf5ef;color:#315442;font-weight:600}tr:last-child td{border-bottom:0}
+.old{color:var(--old)}.new{color:var(--green)}.ok{color:#2f7a57;font-weight:600}.chg{color:var(--amber);font-weight:600}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;break-inside:avoid}
+.pair figure{margin:0}.pair img{display:block;width:100%;height:auto;border-radius:9px;border:1px solid #e1ebe4}.pair figcaption{font-size:12.5px;color:var(--muted);margin-top:8px;line-height:1.45}
+.tag{display:inline-block;border-radius:6px;padding:2px 8px;margin-right:6px;font-size:12px;font-weight:700}.tag-old{background:#f5ece2;color:#7b5b3e}.tag-new{background:#e3f2e9;color:#2f6f55}
+.note{background:#fff8e8;border:1px solid #eedcb7;border-radius:12px;padding:14px 16px;color:#6d5628;font-size:13.5px;margin-top:16px}
+.callout{background:#eaf3ec;border:1px solid #cfe0d4;border-radius:12px;padding:14px 16px;color:#315442;font-size:13.5px;margin-top:16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 17px}.box ul{margin:7px 0 0;padding-left:18px}.box li{margin:4px 0}.box li b{color:#294f3d}
+.tests{display:grid;grid-template-columns:1fr 1fr;gap:10px}.test{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 13px;font-size:13.5px;display:flex;justify-content:space-between;gap:10px}.test b{color:#2f7a57}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.links a{display:inline-block;background:#e7f1ea;color:#275a42;text-decoration:none;border-radius:9px;padding:9px 14px;font-size:13.5px}
+footer{margin-top:28px;color:var(--muted);font-size:12px}
+@media print{
+  @page{size:A4 landscape;margin:11mm}
+  body{background:#fff}.wrap{max-width:none;padding:0}header{box-shadow:none}
+  h2{break-after:avoid}.pair,.box,.table{break-inside:avoid}.links a{color:#275a42}
+}
+@media(max-width:900px){.summary,.cols,.pair,.tests{grid-template-columns:1fr}.wrap{padding:18px 12px 40px}}
+</style></head><body><div class="wrap">
+<header>
+  <h1>DwellWell · 当前 GitHub 与本工程功能对比</h1>
+  <p>GitHub main：<b>cleanluv777/dwellwell @ 46e34291e4743955f232512e3907fd637eef5636</b>（1.4.0）</p>
+  <p>本工程：本地分支 local/new-house-walls，HEAD 同为 46e3429，所有差异来自未提交工作区；旧版基线 1.4.0 在同一提交上运行。</p>
+  <div class="badges">
+    <span class="badge">6 大模式</span><span class="badge">8 → 15 空间</span><span class="badge">19 → 24 视点 · 菜单 10</span>
+    <span class="badge">1 → 5 求助点</span><span class="badge">2 → 10 可控窗</span><span class="badge">1 → 2 淋浴</span>
+    <span class="badge">主卧 TV → 投影幕</span><span class="badge">自动照明改址</span>
+  </div>
+</header>
+<div class="summary">
+  <div class="stat"><b>15 个</b><span>本工程空间数量；GitHub 1.4.0 为 8 个</span></div>
+  <div class="stat"><b>5 个</b><span>老人房/卫/浴室求助点；GitHub 为 1 个主卫呼叫器</span></div>
+  <div class="stat"><b>10 扇</b><span>全屋可独立开关的窗；GitHub 为客厅/厨房 2 扇</span></div>
+  <div class="stat"><b>38 → 43</b><span>单元测试数量；GitHub 1.4.0 → 本工程</span></div>
+</div>
+
+<h2>结论摘要</h2>
+<div class="callout">
+  <b>功能入口层面：</b>GitHub 1.4.0 的 6 大模式、5 个图层、12 个设备、4 类安全事件、3 个智能房间、35 个生活站点、8 步自动导览、自由漫游、光伏/雨水、HDRI/GTAO 材质场景均保留；没有发现“GitHub 有入口、本工程却完全没有实现”的功能。<br>
+  <b>模型与行为层面：</b>本工程把旧 8 房间模型换成了新 15 空间模型，并按需求改写了存在感应、求助点、主卧影音、儿童房观影和舒适页结构。这些是有意替换，不是回归遗漏；清单见下方。
+</div>
+
+<h2>功能清单对照</h2>
+<div class="table"><table><thead><tr><th style="width:22%">功能</th><th style="width:26%">GitHub 1.4.0</th><th>本工程</th><th style="width:12%">对比</th></tr></thead><tbody>
+<tr><td>六种模式</td><td class="old">总览 / 安全 / 舒适 / 绿色 / 智慧 / 模拟生活</td><td class="new">六种模式完整保留，入口相同</td><td class="ok">保留</td></tr>
+<tr><td>三维模型</td><td class="old">8 个房间，主楼 110.3 m²，场地 393.5 m²</td><td class="new">15 个空间，主楼 163.4 m²，场地 625.0 m²；新北入口/新户型</td><td class="chg">替换</td></tr>
+<tr><td>预设视点</td><td class="old">19 个</td><td class="new">完整视点 24 个；总览菜单精简到 10 个</td><td class="chg">增强 + 精简</td></tr>
+<tr><td>可定位设备</td><td class="old">12 个</td><td class="new">12 个；新户型重新定位</td><td class="ok">保留</td></tr>
+<tr><td>空间图层</td><td class="old">关闭 + 温度 / 湿度 / PM2.5 / 活动</td><td class="new">五类图层保留；总览进入标准态，舒适页进入实时态</td><td class="ok">增强</td></tr>
+<tr><td>智能房间</td><td class="old">客厅 / 主卧 / 次卧；三间均有观影</td><td class="new">客厅 / 主卧 / 儿童房；儿童房无观影</td><td class="chg">改写</td></tr>
+<tr><td>安全事件</td><td class="old">求助 / 烟雾 / 泳池 / 车库</td><td class="new">四类相同</td><td class="ok">保留</td></tr>
+<tr><td>老人求助点</td><td class="old">1 个：主卧卫生间呼叫器</td><td class="new">5 个：老人房1/2床头、两间老人卫东墙、老人浴室；界面可切换</td><td class="chg">+4 / 改写</td></tr>
+<tr><td>环境设备</td><td class="old">空调 / 烹饪 / 淋浴 / 排风 / 油烟机 / 净化</td><td class="new">再加“老人浴室淋浴”，共 7 项，两路淋浴独立</td><td class="chg">+1</td></tr>
+<tr><td>自然通风窗</td><td class="old">客厅南窗 / 厨房南窗，共 2 扇</td><td class="new">10 扇全屋窗独立开关；厨房窗随新户型改为北窗</td><td class="chg">+8 / 改写</td></tr>
+<tr><td>存在感应</td><td class="old">客厅 / 主卧 / 次卧三个模拟房间</td><td class="new">储物间 / 厨房 / 老人浴室三个实体传感器</td><td class="chg">改址</td></tr>
+<tr><td>自动照明</td><td class="old">无人时熄灭对应智能房主灯</td><td class="new">有人点亮对应传感器房灯；不再熄灭三间智能房主灯</td><td class="chg">按需求改写</td></tr>
+<tr><td>房间模式</td><td class="old">全屋场景 + 三间房间模式；无定时</td><td class="new">顺序重排；新增 30/60/90 分钟睡眠定时；定时结束灯灭帘开</td><td class="chg">增强</td></tr>
+<tr><td>舒适页</td><td class="old">模拟时间 / 天气 / 自然通风；无空间分析分类</td><td class="new">局部分析 + 空间分析两大分类；空气分析保留原入口</td><td class="chg">重构</td></tr>
+<tr><td>舒适页窗户</td><td class="old">仅客厅/厨房两窗</td><td class="new">温度、湿度各 10 扇窗；PM2.5 保留原两窗；全部药丸 Switch</td><td class="chg">增强</td></tr>
+<tr><td>标准状态</td><td class="old">无</td><td class="new">四种天气 × 10 窗标准窗/帘状态，写在模拟方法与数据范围</td><td class="chg">新增</td></tr>
+<tr><td>活动路线</td><td class="old">28 个停留点；旧成员路线</td><td class="new">34 个停留点；老人/成人/儿童覆盖指定房间</td><td class="chg">改写</td></tr>
+<tr><td>主卧影音</td><td class="old">北墙电视 + PrimaryScreen</td><td class="new">西墙可收起幕布 + 东墙投影仪；观影视点朝西墙</td><td class="chg">替换</td></tr>
+<tr><td>老人求助屋顶</td><td class="old">无自动隐藏屋顶</td><td class="new">选中老人求助后只隐藏屋顶/车库顶，外墙与呼叫器墙体保留</td><td class="chg">新增</td></tr>
+<tr><td>自动导览</td><td class="old">8 步，约 55 秒</td><td class="new">8 步保留，导览词与视点适配新户型</td><td class="ok">保留</td></tr>
+<tr><td>模拟生活</td><td class="old">35 个生活站点；第三人称住户</td><td class="new">35 个站点保留；导航/交互/存档适配新户型；help 点改到老人房1</td><td class="ok">保留 + 改址</td></tr>
+<tr><td>自由漫游</td><td class="old">第一人称锁定 / 碰撞</td><td class="new">保留；测试 19 / 19 通过</td><td class="ok">保留</td></tr>
+<tr><td>光伏 / 雨水 / 灌溉</td><td class="old">绿色页；屋顶光伏、雨水罐、花园灌溉</td><td class="new">功能保留；新模型通过 compat 挂接 SolarArray 等旧挂点</td><td class="ok">保留</td></tr>
+<tr><td>画面与材质</td><td class="old">程序化天空、CC0 PBR、HDRI、GTAO</td><td class="new">保留；新材料适配新户型</td><td class="ok">保留</td></tr>
+<tr><td>测试</td><td class="old">38 单元 / 35 生活 / 20 漫游 / 12 UI</td><td class="new">43 单元 / 35 生活 / 19 漫游 / 18 UI</td><td class="ok">增强</td></tr>
+</tbody></table></div>
+
+<h2>GitHub 1.4.0 已有能力的保留情况</h2>
+<div class="cols">
+  <div class="box"><h3>已保留的功能</h3><ul>
+    <li><b>6 大模式</b>与顶部导航、设备定位、聚焦、重置。</li>
+    <li><b>12 个设备</b>、五类图层、四类安全事件。</li>
+    <li><b>35 个生活站点</b>、第三人称住户、存档、生活路线回放。</li>
+    <li><b>自由漫游</b>、碰撞、自动导览、手动导览。</li>
+    <li><b>光伏 / 雨水 / 灌溉</b>与全屋负载联动。</li>
+    <li><b>程序化天空、PBR 材质、HDRI、GTAO</b>与天气/光照。</li>
+    <li><b>客厅/厨房双窗对流、温湿度/PM2.5/活动图层</b>。</li>
+  </ul></div>
+  <div class="box"><h3>有意改写或替换的功能</h3><ul>
+    <li><b>模型：</b>8 房间旧户型 → 15 空间新户型；旧 GLB 仅作隐藏兼容挂点。</li>
+    <li><b>求助：</b>主卧卫生间 1 点 → 老人房/卫/浴室 5 点；东北/东南老人卫点移到东墙。</li>
+    <li><b>自动照明：</b>三间智能房 → 储物间/厨房/老人浴室感应灯。</li>
+    <li><b>主卧：</b>北墙电视 → 西墙投影幕 + 东墙投影仪。</li>
+    <li><b>儿童房：</b>观影模式移除；全屋观影时落到节能。</li>
+    <li><b>窗户：</b>2 扇 → 10 扇；厨房窗由旧南窗改为新北窗。</li>
+    <li><b>视点菜单：</b>19 项 → 10 项；其余仍由模式、安全页、快捷入口到达。</li>
+  </ul></div>
+</div>
+
+<h2>画面并排</h2>
+<div class="pair">
+  <figure><span class="tag tag-old">GitHub 1.4.0</span><figcaption style="margin:0 0 6px">旧 8 房间南向户型：主楼 110.3 m²、场地 393.5 m²</figcaption><img src="shots/github-overview.png" alt="GitHub 旧版总览"></figure>
+  <figure><span class="tag tag-new">本工程</span><figcaption style="margin:0 0 6px">新 15 空间北入口户型：主楼 163.4 m²、场地 625.0 m²</figcaption><img src="shots/local-overview.png" alt="本工程总览"></figure>
+</div>
+<div class="pair">
+  <figure><span class="tag tag-old">GitHub 1.4.0</span><figcaption style="margin:0 0 6px">8 个房间标签；旧客厅、旧厨房与旧卫浴位置</figcaption><img src="shots/github-plan.png" alt="GitHub 旧版户型"></figure>
+  <figure><span class="tag tag-new">本工程</span><figcaption style="margin:0 0 6px">15 个空间标签；两间老人房、两间老人卫、老人浴室、衣帽间、儿童房卫等</figcaption><img src="shots/local-plan.png" alt="本工程户型"></figure>
+</div>
+<div class="pair">
+  <figure><span class="tag tag-old">GitHub 1.4.0</span><figcaption style="margin:0 0 6px">智慧页：全屋场景 → 选择房间 → 房间模式 → 存在感应；三间智能房</figcaption><img src="shots/github-smart.png" alt="GitHub 智慧页"></figure>
+  <figure><span class="tag tag-new">本工程</span><figcaption style="margin:0 0 6px">智慧页：全屋场景 → 存在感应 → 选择房间 → 房间模式 → 该房间设备和数据；传感器迁到储物间/厨房/老人浴室</figcaption><img src="shots/local-smart.png" alt="本工程智慧页"></figure>
+</div>
+<div class="pair">
+  <figure><span class="tag tag-old">GitHub 1.4.0</span><figcaption style="margin:0 0 6px">安全页：主卧卫生间单个呼叫器，无求助点切换</figcaption><img src="shots/github-safety.png" alt="GitHub 安全页"></figure>
+  <figure><span class="tag tag-new">本工程</span><figcaption style="margin:0 0 6px">安全页：五求助点切换；当前老人房1；老人求助自动隐藏屋顶，外墙保留</figcaption><img src="shots/local-safety.png" alt="本工程安全页"></figure>
+</div>
+<div class="pair">
+  <figure><span class="tag tag-old">GitHub 1.4.0</span><figcaption style="margin:0 0 6px">舒适页：模拟时间 / 天气 / 自然通风平铺，无两级分类</figcaption><img src="shots/github-comfort.png" alt="GitHub 舒适页"></figure>
+  <figure><span class="tag tag-new">本工程</span><figcaption style="margin:0 0 6px">舒适页：局部分析 + 空间分析；空气分析保留原四个入口</figcaption><img src="shots/local-comfort.png" alt="本工程舒适页"></figure>
+</div>
+<div class="pair">
+  <figure><span class="tag tag-old">GitHub 1.4.0</span><figcaption style="margin:0 0 6px">温度图层：只读取客厅/厨房两窗，窗开关不在空间分析面板中独立列出</figcaption><img src="shots/github-temperature.png" alt="GitHub 温度图层"></figure>
+  <figure><span class="tag tag-new">本工程</span><figcaption style="margin:0 0 6px">温度图层：10 扇窗独立药丸开关；客厅/厨房/老人房/卫生间均可控制</figcaption><img src="../round-check/temperature-on.png" alt="本工程温度图层"></figure>
+</div>
+<div class="pair">
+  <figure><span class="tag tag-old">GitHub 1.4.0</span><figcaption style="margin:0 0 6px">主卧观影：北墙电视</figcaption><img src="shots/github-primary-cinema.png" alt="GitHub 主卧观影"></figure>
+  <figure><span class="tag tag-new">本工程</span><figcaption style="margin:0 0 6px">主卧观影：西墙可收幕布，东墙靠窗角落投影仪</figcaption><img src="shots/local-primary-cinema.png" alt="本工程主卧观影"></figure>
+</div>
+<div class="pair">
+  <figure><span class="tag tag-old">GitHub 1.4.0</span><figcaption style="margin:0 0 6px">模拟生活：旧 8 房间模型的 35 个站点</figcaption><img src="shots/github-life.png" alt="GitHub 模拟生活"></figure>
+  <figure><span class="tag tag-new">本工程</span><figcaption style="margin:0 0 6px">模拟生活：新 15 空间模型、35 个站点；help 点改到老人房1</figcaption><img src="shots/local-life.png" alt="本工程模拟生活"></figure>
+</div>
+
+<h2>GitHub 1.4.0 已有能力的保留情况（测试与验证）</h2>
+<div class="tests">
+  <div class="test"><span>GitHub 1.4.0 npm test</span><b>38 / 38</b></div>
+  <div class="test"><span>本工程 npm test</span><b>43 / 43</b></div>
+  <div class="test"><span>GitHub 1.4.0 test:life</span><b>35 / 35</b></div>
+  <div class="test"><span>本工程 test:life</span><b>35 / 35</b></div>
+  <div class="test"><span>GitHub 1.4.0 test:walk</span><b>20 / 20</b></div>
+  <div class="test"><span>本工程 test:walk</span><b>19 / 19</b></div>
+  <div class="test"><span>GitHub 1.4.0 test:ui</span><b>12 / 12</b></div>
+  <div class="test"><span>本工程 test:ui</span><b>18 / 18</b></div>
+  <div class="test"><span>本工程 build</span><b>通过</b></div>
+  <div class="test"><span>本工程 walls-viewer</span><b>errors: []</b></div>
+</div>
+<div class="note">
+  GitHub 1.4.0 的漫游测试有 20 项，本工程 19 项：旧版有一个参数化目标从入口点击泳池设备，新户型入口方向与泳池位置已改变，因此该旧户型专属点击目标被移除；漫游/锁定/碰撞功能仍在，余下 19 项全部通过。不存在因此缺失的漫游功能入口。
+</div>
+
+<h2>模型与文件层面的差异</h2>
+<div class="table"><table><thead><tr><th>项目</th><th>GitHub 1.4.0</th><th>本工程</th></tr></thead><tbody>
+<tr><td>主模型</td><td class="old">public/models/dwellwell.glb</td><td class="new">public/models/dwellwell-walls.glb；旧 GLB 只作隐藏兼容挂点来源</td></tr>
+<tr><td>模型来源脚本</td><td class="old">scripts/house_blender.py</td><td class="new">scripts/walls_house_blender.py + 墙体查看页</td></tr>
+<tr><td>房间数据</td><td class="old">8 个房间</td><td class="new">15 个空间，旧 8 个功能房间 ID 全部保留</td></tr>
+<tr><td>新模型节点</td><td class="old">—</td><td class="new">Room2ElderCall / Room3ElderCall 东墙、Room1/4ElderCall、OldBathCallStation、PrimaryProjectorScreen / PrimaryScreen / PrimaryProjector、10 扇窗、两路淋浴</td></tr>
+<tr><td>影音</td><td class="old">PrimaryScreen 北墙电视（旧模型）</td><td class="new">旧 PrimaryScreen 不再挂载；西墙幕布 + 东墙投影仪；幕布仅观影显示</td></tr>
+<tr><td>兼容层</td><td class="old">无</td><td class="new">src/compat.ts 把旧模型的 SolarArray、Inverter、GridMeter、LivingScreen 等 1.4.0 挂点迁移到新模型，旧场景不渲染</td></tr>
+<tr><td>墙体查看器</td><td class="old">无</td><td class="new">walls.html + walls_house_blender.py + 15 空间查看页</td></tr>
+</tbody></table></div>
+
+<h2>本工程相对 GitHub 的新增功能</h2>
+<div class="box"><ul>
+  <li><b>15 空间新户型</b>：老人房1/2、两间老人卫、老人浴室、儿童房卫、主人衣帽间等；新北向入口、东侧车库、新尺寸。</li>
+  <li><b>五求助点安全体系</b>：五处拉绳呼叫器；老人房1/2卫求助点在东墙；界面切换，报警灯/事件/相机同步。</li>
+  <li><b>两路独立淋浴</b>：主卫 + 老人浴室；湿度/温度模型分别写入。</li>
+  <li><b>全屋 10 扇可控窗</b>：温度/湿度图层独立药丸 Switch；3D 窗扇/天窗式开启状态同步；PM2.5 保留原两窗。</li>
+  <li><b>标准状态</b>：定天气/时间/窗/帘，用于总览空间分析，并在方法中注明。</li>
+  <li><b>舒适页重构</b>：局部分析 / 空间分析，空气分析保住原入口。</li>
+  <li><b>睡眠定时</b>：30/60/90 分钟；到期灯灭帘开。</li>
+  <li><b>传感器改址 + 感应灯</b>：储物间/厨房/老人浴室，自动照明与用电联动。</li>
+  <li><b>儿童房无观影</b>；全屋观影落到节能。</li>
+  <li><b>主卧投影</b>：西墙幕布 + 东墙投影仪，观影视点朝幕布。</li>
+  <li><b>活动路线覆盖</b>：老人/成人/儿童按指定区域调整。</li>
+  <li><b>自动隐藏屋顶</b>：老人求助时只隐藏屋顶/车库顶，不动外墙。</li>
+  <li><b>视点菜单精简</b>：19 → 10；完整 24 个视点通过模式/快捷/安全入口到达。</li>
+</ul></div>
+
+<h2>交付文件与验证</h2>
+<div class="note">
+  本报告来自本地工作区；未 commit、未 push、未上传。GitHub 远端 refs/heads/main 经 git ls-remote 确认是 46e34291e4743955f232512e3907fd637eef5636；本工程 HEAD 同为 46e3429，所有差异为未提交变更。对比截图以 1440×1000 在 Edge 中抓取；GitHub 版与本工程同时运行在本机。
+</div>
+<div class="links">
+  <a href="../comfort-check/index.html">本轮舒适与安全细化报告</a>
+  <a href="../refinement-check/index.html">上一轮细化报告</a>
+  <a href="../integration-check/index.html">15 空间集成对照</a>
+  <a href="DwellWell-GitHub-功能对比.pdf">下载 PDF 版</a>
+</div>
+<footer>本地生成 · DwellWell GitHub 1.4.0（46e3429） vs local/new-house-walls · 不提交、不上传</footer>
+</div></body></html>

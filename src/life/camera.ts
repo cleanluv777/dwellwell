@@ -2,9 +2,9 @@ import { Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3, type Object3D }
 import { angle, clamp, inside, mix, type Rect } from './navigation'
 
 // 与建模脚本的六棵树共用树冠中心、冠幅比例。碰撞用椭球近似，避开叶片三角面检测。
-const crowns=[[-9.71,-2.95,1.15],[-9.95,2.84,1],[-10.04,7.56,.94],[10.50,-4.2,1.12],[10.98,8.88,.9],[-.88,8.25,.72]]
+const crowns=[[-9.71,-2.95,1.15],[-9.95,2.84,1],[-10.04,7.56,.94],[10.50,-4.2,1.12],[12.05,-6.55,.90],[-.88,8.25,.72]]
 function overhead(x:number,y:number,z:number){
-  if(y>1.54&&y<2.12&&(x+8.28)**2+(z-9.46)**2<1.04)return true
+  if(y>1.54&&y<2.12&&(x+8.28)**2+(z+9.94)**2<1.04)return true
   for(const [cx,cz,s] of crowns){
     if((x-cx)**2+(z-cz)**2+(y-2.15*s)**2<(1.2*s+.12)**2)return true
   }
@@ -63,7 +63,7 @@ export class Follow {
     // 从目标向后扫描半径 10 cm 的近裁剪面，按各类障碍物的高度排除从上方越过的情形。
     for(let d=.16;d<requested;d+=.055){
       const x=a.x+d*dx,z=a.z+d*dz,y=a.y+d*dy
-      if(overhead(x,y,z)||inside(x,z,[-5.75,3.65,-1.13,3.97],.11)||(y>2.8&&inside(x,z,[-6.65,-4.12,6.65,4.19]))||inside(x,z,door,.1)
+      if(overhead(x,y,z)||inside(x,z,[-6.90,-5.90,6.90,5.90],.11)||(y>2.8&&inside(x,z,[-6.90,-5.90,6.90,5.90]))||inside(x,z,door,.1)
         ||walls.some(b=>inside(x,z,b,.105)) // 将墙体外扩，覆盖近裁剪面的四角。
         ||(y<1.09&&!swim&&furniture.some((b,i)=>i>0&&!inside(a.x,a.z,b,.34)&&inside(x,z,b,.09)))){ // 在家具上沿以下检测桌柜。
         hit=d;break

@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  activeAlert, alarmAction, applyPreset, energy, home, incidents, initialState, presets,
-  environmentPower, lightingAt, power, runoff, setRoomMode, sunlight, weather, waterLevel,
+  activeAlert, alarmAction, applyPreset, assistance, energy, home, incidents, initialState, presets,
+  environmentPower, lightingAt, power, runoff, sensorLightingAt, setRoomMode, settleSleepTimers,
+  standardSource, standardStates, sunlight, weather, waterLevel,
 } from '../src/simulation.ts'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' ≠ ' + b)
@@ -36,12 +37,13 @@ test('观影屏幕、关灯开帘及水泵用电与基础负载分开计算', ()
   const s = initialState()
   s.baseLoad = 1.2
   applyPreset(s, 'cinema')
-  near(energy(s).screens, .34)
-  near(energy(s).lights, .036)
+  near(energy(s).screens, .25)
+  near(energy(s).lights, .042)
   setRoomMode(s, 'living', 'natural')
-  near(energy(s).screens, .18)
+  near(energy(s).screens, .09)
+  near(energy(s).lights, .024)
   s.irrigating = true
-  near(energy(s).load, 1.2 + .18 + .018 + .12)
+  near(energy(s).load, 1.2 + .09 + .024 + .12 + .075)
 })
 
 test('每类安全事件均须先确认再解除，并允许再次触发', () => {
@@ -150,19 +152,73 @@ test('环境设备与全屋用电和智能模式共享状态', () => {
   assert.equal(s.env.cooking, false)
 })
 
-test('存在感应自动照明只关闭无人房间的灯并同步用电', () => {
+test('存在感应只驱动储物间、厨房和老人浴室感应灯，不改变三间房的主灯', () => {
   const s = initialState()
   const base = energy(s).load
   assert.equal(lightingAt(s, 'living').brightness, home.home.brightness)
-  s.presence.living = false
-  assert.equal(lightingAt(s, 'living').brightness, 0)
-  assert.equal(lightingAt(s, 'primary').brightness, home.home.brightness)
-  near(energy(s).load, base - .10 * home.home.brightness / 100)
-  s.presenceAuto = false
+  assert.ok(['service', 'kitchen', 'oldbath'].every(room => sensorLightingAt(s, room)))
+  s.presence.service = false
+  assert.equal(sensorLightingAt(s, 'service'), false)
   assert.equal(lightingAt(s, 'living').brightness, home.home.brightness)
-  near(energy(s).load, base)
+  near(energy(s).load, base - .025)
+  s.presenceAuto = false
+  assert.ok(['service', 'kitchen', 'oldbath'].every(room => !sensorLightingAt(s, room)))
+  assert.equal(lightingAt(s, 'living').brightness, home.home.brightness)
+  near(energy(s).load, base - .075)
   s.presenceAuto = true
-  s.roomModes.living = 'cinema'
-  assert.equal(s.presence.living, false)
-  assert.equal(lightingAt(s, 'living').brightness, 0)
+  near(energy(s).load, base - .025)
+})
+
+test('儿童房没有观影模式，全屋观影不会把儿童房切成观影', () => {
+  const s = initialState()
+  applyPreset(s, 'cinema')
+  assert.equal(s.roomModes.living, 'cinema')
+  assert.equal(s.roomModes.primary, 'cinema')
+  assert.notEqual(s.roomModes.study, 'cinema')
+  setRoomMode(s, 'study', 'cinema')
+  assert.notEqual(s.roomModes.study, 'cinema')
+})
+
+test('双淋浴可独立开启，标准状态使用固定的不同天气窗帘', () => {
+  const s = initialState()
+  const base = energy(s).load
+  s.env.shower = true
+  near(energy(s).load, base + .35)
+  s.env.showerOld = true
+  near(energy(s).load, base + .70)
+  applyPreset(s, 'away')
+  assert.equal(s.env.shower, false)
+  assert.equal(s.env.showerOld, false)
+  assert.equal(standardStates.sunny.livingWindow, true)
+  assert.equal(standardStates.rain.livingWindow, false)
+  const standard = standardSource(s)
+  assert.equal(standard.time, 12)
+  assert.equal(standard.windowOpen, standardStates[s.weather].livingWindow)
+  assert.equal(standard.kitchenWindowOpen, standardStates[s.weather].kitchenWindow)
+  assert.ok(Object.values(standard.env).every(value => value === false))
+})
+
+test('睡眠定时到期后保持灯灭并打开窗帘', () => {
+  const s = initialState()
+  setRoomMode(s, 'study', 'sleep')
+  assert.equal(lightingAt(s, 'study').brightness, 0)
+  assert.equal(lightingAt(s, 'study').curtain, 0)
+  s.sleepTimers = { study: 1000 }
+  assert.equal(settleSleepTimers(s, 999), false)
+  assert.equal(settleSleepTimers(s, 1000), true)
+  assert.equal(lightingAt(s, 'study').brightness, 0)
+  assert.equal(lightingAt(s, 'study').curtain, 100)
+  assert.equal(s.sleepTimers, undefined)
+  assert.equal(s.roomModes.study, 'sleep')
+})
+
+test('安全求助可切换五个房间与视点', () => {
+  const s = initialState()
+  for (const [id, point] of Object.entries({ room4: 'room4', room1: 'room1', room2: 'room2', room3: 'room3', oldbath: 'oldbath' })) {
+    s.assistPoint = id
+    const event = assistance(s)
+    assert.equal(event.room, point)
+    assert.equal(event.view, point)
+    assert.equal(event.position.length, 3)
+  }
 })

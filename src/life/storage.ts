@@ -1,4 +1,4 @@
-import { alerts, home, incidents, initialState, layers, modes, presets, rooms, smartRooms, weather, type State } from '../simulation.ts'
+import { alerts, assistancePoints, home, incidents, initialState, layers, modes, presets, rooms, sensorRooms, smartRooms, weather, windowIds, type State } from '../simulation.ts'
 import { history, outfitNames, type History, type Player, type Sample } from './model.ts'
 import { labels, sites } from './interaction.ts'
 import { persistent } from './behavior.ts'
@@ -35,7 +35,7 @@ function validPlayer(p:Player,legacy=false){
       &&(!Object.hasOwn(p,'pending')||Array.isArray(p.pending)&&p.pending.length<=4&&[...p.pending].every(id=>key(incidents,id)))
       &&(!Object.hasOwn(p,'all')||validHistory(p.all))
     :range(p.kwh)&&Array.isArray(p.pending)&&p.pending.length<=4&&[...p.pending].every(id=>key(incidents,id))&&validHistory(p.all)
-  return range(p.x,-11.35,11.35)&&range(p.z,-5.36,9.93)&&finite(p.yaw)&&(!p.swimming||!poolBlocked(p.x,p.z))
+  return range(p.x,-11.50,11.50)&&range(p.z,-13.55,9.95)&&finite(p.yaw)&&(!p.swimming||!poolBlocked(p.x,p.z))
     &&minute(p.minute)&&day(p.day)&&[1,2,5,10].includes(p.rate) // 支持的模拟倍率。
     &&range(p.tank,0,500)&&range(p.can,0,5)&&range(p.soil,0,100)&&range(p.portion,0,1)
     &&range(p.setpoint,17,28)&&range(p.exposure,0,45)
@@ -47,12 +47,15 @@ function validPlayer(p:Player,legacy=false){
     &&validHistory(p.today)
 }
 function validHouse(s:State){
-  const {roomModes,presence,env,bedside,lights,climate}=s
+  const {roomModes,presence,env,bedside,lights,climate,sleepTimers,windows}=s
   if(!record(roomModes)||entries(roomModes).length!==3||
     !entries(roomModes).every(([id,mode])=>key(smartRooms,id)&&key(home,mode)))return false // 三个房间的模式。
   if(!record(env)||!entries(initialState().env).every(([id])=>flag(env[id as keyof State['env']])))return false // 六项环境设备。
+  if(!record(windows)||entries(windows).length!==windowIds.length||
+    !entries(windows).every(([id,v])=>windowIds.includes(id as typeof windowIds[number])&&flag(v)))return false // 十扇可控窗。
   if(!record(presence)||entries(presence).length!==3||
-    !entries(presence).every(([id,v])=>key(smartRooms,id)&&flag(v)))return false // 逐室有人状态。
+    !entries(presence).every(([id,v])=>key(sensorRooms,id)&&flag(v)))return false // 三个实体传感器。
+  if(sleepTimers!==undefined&&(!record(sleepTimers)||!entries(sleepTimers).every(([id,t])=>key(smartRooms,id)&&finite(t as number))))return false
   if(bedside!==undefined&&(!record(bedside)||!flag(bedside.primary)||!flag(bedside.study)))return false
   if(lights!==undefined&&(!record(lights)||!entries(lights).every(([id,l])=> // 逐室检查亮度、色温和开帘比例。
     key(smartRooms,id)&&record(l)&&range(l.brightness,0,100)&&range(l.kelvin,1,10000)&&range(l.curtain,0,100))))return false
@@ -60,18 +63,34 @@ function validHouse(s:State){
     roomIds.includes(id)&&Array.isArray(d)&&d.length===3&&[...d].every(finite))))return false
   return key(modes,s.mode)&&key(layers,s.layer)&&key(weather,s.weather)&&key(incidents,s.incident)
     &&key(alerts,s.alert)&&key(smartRooms,s.smartRoom)&&(s.preset===null||key(presets,s.preset))
+    &&key(assistancePoints,s.assistPoint)
     &&range(s.time,0,24)&&range(s.rainfall)&&range(s.baseLoad)
-    &&[s.irrigating,s.garageClosed,s.armed,s.paused,s.cutaway,s.presenceAuto,s.windowOpen,s.kitchenWindowOpen].every(flag) // 住宅布尔开关。
+    &&entries(roomModes).every(([id,mode])=>!(id==='study'&&mode==='cinema'))
+    &&[s.irrigating,s.garageClosed,s.armed,s.paused,s.cutaway,s.roofHidden,s.presenceAuto,s.windowOpen,s.kitchenWindowOpen].every(flag) // 住宅布尔开关。
     &&(s.selected===null||typeof s.selected==='string')
 }
 // 1.4 新增的住宅字段与更早加入的道具字段在旧档中缺失时按默认值补齐；其余字段仍按完整规则校验。
 function fillHouse(h:State){
   const defaults=initialState()
-  if(!Object.hasOwn(h,'env'))h.env={...defaults.env}
-  if(!Object.hasOwn(h,'presence'))h.presence={...defaults.presence}
+  if(!record(h.env))h.env={...defaults.env}
+  else {
+    const oldEnv=['cooling','cooking','shower','vent','hood','purifier']
+    if(Object.keys(h.env).length===oldEnv.length&&oldEnv.every(id=>Object.hasOwn(h.env,id))
+      &&!Object.hasOwn(h.env,'showerOld'))h.env.showerOld=false // 1.4 旧档只有六个环境设备。
+  }
+  if(!record(h.presence))h.presence={...defaults.presence}
+  else {
+    const oldRooms=['living','primary','study']
+    if(Object.keys(h.presence).length===oldRooms.length&&oldRooms.every(id=>Object.hasOwn(h.presence,id))
+      &&!Object.hasOwn(h.presence,'service'))h.presence={...defaults.presence} // 传感器已改址，旧档按新位置默认值迁移。
+  }
   if(!Object.hasOwn(h,'presenceAuto'))h.presenceAuto=defaults.presenceAuto
+  if(!Object.hasOwn(h,'roofHidden'))h.roofHidden=defaults.roofHidden
   if(!Object.hasOwn(h,'windowOpen'))h.windowOpen=defaults.windowOpen
   if(!Object.hasOwn(h,'kitchenWindowOpen'))h.kitchenWindowOpen=defaults.kitchenWindowOpen
+  if(!record(h.windows))h.windows={...defaults.windows, living:!!h.windowOpen, kitchen:!!h.kitchenWindowOpen}
+  if(!Object.hasOwn(h,'assistPoint'))h.assistPoint=defaults.assistPoint
+  if(record(h.roomModes)&&h.roomModes.study==='cinema')h.roomModes.study='eco' // 儿童房不再有观影模式。
   delete (h as State & {appliances?:unknown}).appliances // 旧版的独立设备集合已并入 env。
   return h
 }

@@ -3,9 +3,9 @@ import { settings as roomSettings } from './simulation'
 import { LayerPanel } from './layerPanel'
 import { devices as environmentDevices } from './layerData'
 import { HouseScene, views } from './scene'
-import { alerts, devices, formatTime, home, incidents, initialState, irrigationRate, layers, modes, power, rooms, runoff,
+import { alerts, assistance, assistancePoints, devices, formatTime, home, incidents, initialState, irrigationRate, layers, modes, power, rooms, runoff,
   energy, applyPreset, presets, setRoomMode, alarmAction, activeAlert, lightingAt, ratedPower, collectionArea, collectionEfficiency, sunlight, type Preset,
-  sensorIncidents, smartRooms, tankCapacity, ventilation, weather, type EnvironmentDevice, type HomeMode, type Incident, type Layer, type Mode,
+  sensorIncidents, sensorRooms, setWindowState, settleSleepTimers, smartRooms, tankCapacity, ventilation, weather, type EnvironmentDevice, type HomeMode, type Incident, type Layer, type Mode, type SensorRoom,
   type SmartRoom, type Weather } from './simulation'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -17,7 +17,7 @@ const cutaway = element<HTMLButtonElement>('section')
 const walkButton = document.querySelector<HTMLButtonElement>('[data-view="walk"]')!
 const overlay = element('loading')
 let analysis: LayerPanel
-const modeViews: Record<Mode, string> = { overview: 'overview', safety: 'bath', comfort: 'living', green: 'roof', smart: 'living' }
+const modeViews: Record<Mode, string> = { overview: 'overview', safety: 'room4', comfort: 'living', green: 'roof', smart: 'living' }
 const viewInstructions = {
   orbit: '拖动旋转 · 滚轮缩放 · 点击设备查看详情',
   ready: '点击画面锁定鼠标',
@@ -29,6 +29,8 @@ const viewInstructions = {
 }
 const layerOptions = Object.entries(layers).map(([key, layer]) => '<option value="' + key + '">' + layer.name + '</option>').join('')
 const state = initialState()
+const eventInfo = () => state.incident === 'assistance' ? assistance(state) : incidents[state.incident]
+const menuViewIds = ['overview','exterior','plan','section','living','primary','study','room4','kitchen','garage']
 let currentView = 'overview'
 let scene: HouseScene
 
@@ -38,7 +40,8 @@ nav.innerHTML = Object.entries(modes).map(([id, mode]) =>
 // 漫游使用独立占位项，选择入户视点时也能触发视点切换。
 nav.insertAdjacentHTML('beforeend','<button type="button" data-mode="life" aria-pressed="false"><span aria-hidden="true">♙</span>模拟生活</button>') // 在现有导航末尾追加模式。
 viewMenu.innerHTML = '<option value="device" disabled hidden>设备特写</option><option value="walk" disabled hidden>切换视点</option>' +
-  Object.entries(views).map(([id, view]) => '<option value="' + id + '">' + view.title + '</option>').join('')
+  Object.entries(views).filter(([id]) => menuViewIds.includes(id))
+    .map(([id, view]) => '<option value="' + id + '">' + view.title + '</option>').join('')
 layerMenu.innerHTML = layerOptions
 
 const optionButtons = (kind: string, choices: [string, string][]) =>
@@ -48,8 +51,8 @@ const optionButtons = (kind: string, choices: [string, string][]) =>
 const weatherChoices = Object.entries(weather).map(([id, choice]): [string, string] => [id, choice.label])
 
 const quickLabels: Record<string, string> = {
-  overview: '室外总览', exterior: '外观', plan: '户型俯视', living: '客厅', window: '南窗', vent: '通风', primary: '主卧', study: '次卧',
-  bath: '卫生间', kitchen: '厨房', garage: '车库', garden: '花园', pool: '泳池', roof: '屋顶', harvest: '储水罐',
+  overview: '室外总览', exterior: '外观', plan: '户型俯视', living: '客厅', window: '南窗', vent: '通风', primary: '主卧', study: '儿童房',
+  room4: '老人房1', bath: '主卫', kitchen: '厨房', garage: '车库', garden: '花园', pool: '泳池', roof: '屋顶', harvest: '储水罐',
 }
 element('shortcuts').innerHTML = `
   <h2>视点</h2>
@@ -68,12 +71,12 @@ const controls = {
     <section class="panel-section">
       <h2>住宅档案</h2>
       <div class="metric-grid profile">
-        <div><small>主楼基底</small><b>${(13.32 * 8.28).toFixed(1)} m²</b></div>
-        <div><small>场地面积</small><b>${(23.55 * 16.71).toFixed(1)} m²</b></div>
-        <div><small>室内分区</small><b>${rooms.length} 个</b></div>
+        <div><small>主楼基底</small><b>${(13.82 * 11.82).toFixed(1)} m²</b></div>
+        <div><small>场地面积</small><b>${(25 * 25).toFixed(1)} m²</b></div>
+        <div><small>空间数量</small><b>${rooms.length} 个</b></div>
         <div><small>可选设备与构件</small><b>${devices.length} 处</b></div>
       </div>
-      <details><summary>南向双坡顶 · 两卧一厅 · 单车库</summary>
+      <details><summary>北向入口 · 四卧两厅 · 单车库</summary>
         <p>按模型平面尺寸估算，主楼基底不含车库。泳池水面约 ${(6.01 * 2.94).toFixed(1)} m²，两处花坛共约 ${(2.01 * 8.77 + 2.76 * 2.31).toFixed(1)} m²。屋顶光伏 ${ratedPower} kW，雨水罐 ${tankCapacity} L。</p>
       </details>
     </section>
@@ -90,17 +93,21 @@ const controls = {
       <p>选择图层后可调整天气与设备，或查看家庭成员的停留分布。</p>
     </section>`,
   safety: () => {
-    const event = incidents[state.incident]
+    const event = eventInfo()
+    const assist = state.incident === 'assistance'
+      ? `<h3>选择求助点</h3>${optionButtons('assist', Object.entries(assistancePoints).map(([id, point]) => [id, point.label]))}`
+      : ''
     return `
       <section class="panel-section">
         <p class="house-status"></p>
         <h2>选择安全事件</h2>
         ${optionButtons('incident', Object.entries(incidents).map(([id, item]) => [id, item.label]))}
+        ${assist}
       </section>
       <section class="panel-section">
         <div class="section-label"><h2>${event.name}</h2><strong id="alert-state" class="state-tag" aria-live="polite"></strong></div>
         <p>用下方按钮模拟事件，完成处置后可切换其他事件。</p>
-        <p class="weather-note">也可以直接点击卫生间墙上的呼叫按钮触发求助。</p>
+        <p class="weather-note">也可以直接点击老人房1床头呼叫器触发求助，或切换五个求助点查看其他房间。</p>
         <button id="trigger-alert" type="button" class="primary-button">${event.trigger}</button>
         <div class="action-row">
           <button id="confirm-alert" type="button">${event.action}</button>
@@ -113,36 +120,60 @@ const controls = {
       </section>`
   },
   comfort: () => `
-    <section class="panel-section">
-      <div class="section-label"><h2><label for="time-control">模拟时间</label></h2><output id="time-value" for="time-control"></output></div>
-      <input id="time-control" type="range" min="6" max="18" step="0.1" value="${state.time}">
-      <div class="range-labels"><span>06:00</span><span>12:00</span><span>18:00</span></div>
-      ${optionButtons('sun', [['8', '早晨'], ['12', '正午'], ['16', '傍晚']])}
-    </section>
-    <section class="panel-section">
-      <h2>室外天气</h2>
-      ${optionButtons('weather', weatherChoices)}
-      <p class="weather-note" id="weather-note"></p>
-      <button id="natural" class="wide-secondary">客厅采光测试 · 关灯开帘</button>
-      <details><summary>日照计算原理</summary><p id="sun-math"></p></details>
-      <div class="view-cards">
-        <button type="button" data-camera="living">客厅窗边 <b>↗</b></button>
-        <button type="button" data-camera="pool">泳池雨景 <b>↗</b></button>
+    <section class="panel-section analysis-category" id="local-analysis">
+      <div class="category-heading"><span class="category-kicker">01</span>
+        <div><h2>局部分析</h2><p>设置时间、天气和通风，再看空气与房间的局部变化。</p></div></div>
+      <div class="analysis-item">
+        <div class="section-label"><h3><label for="time-control">模拟时间</label></h3><output id="time-value" for="time-control"></output></div>
+        <input id="time-control" type="range" min="6" max="18" step="0.1" value="${state.time}">
+        <div class="range-labels"><span>06:00</span><span>12:00</span><span>18:00</span></div>
+        ${optionButtons('sun', [['8', '早晨'], ['12', '正午'], ['16', '傍晚']])}
+      </div>
+      <div class="analysis-item">
+        <h3>室外天气</h3>
+        ${optionButtons('weather', weatherChoices)}
+        <p class="weather-note" id="weather-note"></p>
+        <button id="natural" class="wide-secondary">客厅采光测试 · 关灯开帘</button>
+        <details><summary>日照计算原理</summary><p id="sun-math"></p></details>
+        <div class="view-cards">
+          <button type="button" data-camera="living">客厅窗边 <b>↗</b></button>
+          <button type="button" data-camera="pool">泳池雨景 <b>↗</b></button>
+        </div>
+      </div>
+      <div class="analysis-item window-panel">
+        <div class="section-label"><h3>自然通风</h3><strong id="window-state" class="state-tag">0/2 开启</strong></div>
+        <p>分别打开客厅南窗或厨房北窗；两窗同时打开形成双窗对流。也可以直接点击 3D 客厅窗扇，风线会随暂停键停止。</p>
+        <div class="airflow-legend" id="airflow-legend"><span><i></i>进风</span><span><i></i>出风</span></div>
+        <div class="window-actions">
+          <button id="window-toggle" type="button" class="wide-secondary" aria-pressed="false">打开客厅南窗</button>
+          <button id="kitchen-window-toggle" type="button" class="wide-secondary" aria-pressed="false">打开厨房北窗</button>
+        </div>
+        <dl class="readings">
+          <div><dt>窗扇状态</dt><dd id="window-value"></dd></div>
+          <div><dt>通风方式</dt><dd id="ventilation-value"></dd></div>
+          <div><dt>换气次数</dt><dd id="ventilation-rate"></dd></div>
+        </dl>
+      </div>
+      <div class="analysis-item air-analysis" id="air-analysis">
+        <div class="section-label"><h3>空气分析</h3><small>原有入口保留</small></div>
+        <p>温度、湿度、PM2.5 与活动图层；打开后可使用实时开关、时间和天气。</p>
+        <div class="segmented">
+          <button type="button" data-layer="temperature">温度</button>
+          <button type="button" data-layer="humidity">湿度</button>
+          <button type="button" data-layer="particles">PM2.5</button>
+          <button type="button" data-layer="activity">活动</button>
+        </div>
       </div>
     </section>
-    <section class="panel-section window-panel">
-      <div class="section-label"><h2>自然通风</h2><strong id="window-state" class="state-tag">0/2 开启</strong></div>
-      <p>分别打开客厅或厨房南窗；两窗同时打开形成双窗对流。也可以直接点击 3D 客厅窗扇，风线会随暂停键停止。</p>
-      <div class="airflow-legend" id="airflow-legend"><span><i></i>进风</span><span><i></i>出风</span></div>
-      <div class="window-actions">
-        <button id="window-toggle" type="button" class="wide-secondary" aria-pressed="false">打开客厅南窗</button>
-        <button id="kitchen-window-toggle" type="button" class="wide-secondary" aria-pressed="false">打开厨房南窗</button>
+    <section class="panel-section analysis-category" id="spatial-analysis">
+      <div class="category-heading"><span class="category-kicker">02</span>
+        <div><h2>空间分析</h2><p>空间热力与人员分布；每个模块都可以独立打开。</p></div></div>
+      <div class="analysis-cards">
+        <button type="button" data-layer="temperature"><b>室内温度</b><span>窗、日照、天气与空调</span></button>
+        <button type="button" data-layer="humidity"><b>湿度</b><span>淋浴、排风与开窗</span></button>
+        <button type="button" data-layer="particles"><b>PM2.5</b><span>烹饪、油烟机与净化</span></button>
+        <button type="button" data-layer="activity"><b>活动（人流路线）</b><span>三名成员的停留与路线</span></button>
       </div>
-      <dl class="readings">
-        <div><dt>窗扇状态</dt><dd id="window-value"></dd></div>
-        <div><dt>通风方式</dt><dd id="ventilation-value"></dd></div>
-        <div><dt>换气次数</dt><dd id="ventilation-rate"></dd></div>
-      </dl>
     </section>`,
   green: () => `
     <section class="panel-section generation-controls">
@@ -204,40 +235,47 @@ const controls = {
       <p class="house-status"></p>
       <button class="wide-secondary" data-camera="garage">查看车库门 ↗</button>
     </section>
+    <section class="panel-section presence-panel">
+      <div class="section-label"><h2>存在感应</h2><strong id="presence-count" class="state-tag"></strong></div>
+      <button id="presence-auto" type="button" class="wide-secondary" aria-pressed="true">自动照明 · 开启</button>
+      <div class="presence-rooms" id="presence-rooms"></div>
+      <p class="weather-note">传感器位于储物间、厨房、老人浴室；自动照明开启时，有人房间的感应灯点亮，无人时熄灭。</p>
+    </section>
     <section class="panel-section">
       <h2>选择房间</h2>
       ${optionButtons('room', Object.entries(smartRooms).map(([id, room]) => [id, room.label]))}
     </section>
     <section class="panel-section">
       <h2>房间模式</h2>
-      ${optionButtons('home', Object.entries(home).filter(([key]) => key !== 'natural' && (key !== 'guests' || state.smartRoom === 'living'))
+      ${optionButtons('home', Object.entries(home).filter(([key]) => key !== 'natural'
+        && (key !== 'guests' || state.smartRoom === 'living')
+        && (key !== 'cinema' || state.smartRoom !== 'study'))
         .map(([key, value]) => [key, key === 'reading' && state.smartRoom === 'study' ? '学习' : value.label]))}
-    </section>
-    <section class="panel-section presence-panel">
-      <div class="section-label"><h2>存在感应</h2><strong id="presence-count" class="state-tag"></strong></div>
-      <button id="presence-auto" type="button" class="wide-secondary" aria-pressed="true">自动照明 · 开启</button>
-      <div class="presence-rooms" id="presence-rooms"></div>
-      <p class="weather-note">切换“有人/无人”模拟房间传感器；自动照明开启时，无人房间的灯光会自动熄灭。</p>
+      <div id="sleep-timer" class="sleep-timer" hidden>
+        <div class="section-label"><h3>睡眠定时</h3><output id="sleep-status"></output></div>
+        <div class="segmented">
+          <button type="button" data-sleep="30">30 分钟</button>
+          <button type="button" data-sleep="60">60 分钟</button>
+          <button type="button" data-sleep="90">90 分钟</button>
+          <button type="button" data-sleep="0">关闭定时</button>
+        </div>
+        <p class="weather-note">睡眠模式灯灭帘闭；定时结束后灯保持关闭，窗帘自动开启。</p>
+      </div>
     </section>
     <section class="panel-section">
-      <h2 id="smart-device-title">房间设备</h2>
+      <h2 id="smart-device-title">该房间设备和数据</h2>
       <dl class="readings">
         <div><dt>主灯亮度</dt><dd id="light-value"></dd></div>
         <div><dt>主灯色温</dt><dd id="kelvin-value"></dd></div>
         <div><dt>窗帘开度</dt><dd id="curtain-value"></dd></div>
         <div><dt>屏幕</dt><dd id="screen-value"></dd></div>
       </dl>
-    </section>
-    <section class="panel-section">
-      <div class="section-label"><h2>环境设备</h2><strong id="env-count" class="state-tag"></strong></div>
+      <div class="section-label"><h3>环境设备</h3><strong id="env-count" class="state-tag"></strong></div>
       <div class="env-switches" id="env-summary"></div>
       <p class="weather-note" id="env-power"></p>
       <p class="weather-note">与温度、湿度、PM2.5 图层共用状态；全屋预设会联动关闭，手动开关会取消当前预设。</p>
-    </section>
-    <section class="panel-section">
-      <h2>各房间当前模式</h2>
-      <dl id="room-modes" class="readings"></dl>
-    </section>`,
+    </section>`
+
 
 }
 
@@ -327,7 +365,7 @@ function sync() {
   const sun = sunlight(state.time)
   element('live').innerHTML = `<span>${formatTime(state.time)} · ${weather[state.weather].label}</span><b>用电 ${result.load.toFixed(2)} kW ↗</b>`
   element('warning').hidden = !activeAlert(state) || state.mode === 'safety'
-  readout('warning', incidents[state.incident].label + ' · ' + alerts[state.alert] + ' ↗')
+  readout('warning', eventInfo().label + ' · ' + alerts[state.alert] + ' ↗')
   readout('preset-name', state.preset ? presets[state.preset].label : '分房间设置')
   document.querySelectorAll('.house-status').forEach(node => {
     node.textContent = [state.armed ? '已布防' : '在家监测', state.garageClosed ? '车库门已关闭' : '车库门开启',
@@ -337,12 +375,13 @@ function sync() {
   element('pause').setAttribute('aria-pressed', String(state.paused))
   readout('sun-math', `06:00 至 18:00 用正弦曲线模拟太阳升降。当前高度角 ${(sun.elevation * 180 / Math.PI).toFixed(1)}°，日照系数 ${sun.factor.toFixed(3)}，天气系数 ${weather[state.weather].factor}。`)
   readout('power-math', `光伏 = 额定功率 × 日照系数 × 天气系数。当前 ${ratedPower} × ${sun.factor.toFixed(3)} × ${weather[state.weather].factor} ≈ ${result.solar.toFixed(2)} kW。
-用电 = 基础 ${state.baseLoad.toFixed(2)} + 设备 ${result.added.toFixed(2)} kW。设备含照明 ${result.lights.toFixed(3)}、屏幕 ${result.screens.toFixed(2)}、安防 ${result.security.toFixed(2)}、空调 ${result.cooling.toFixed(2)}、灶台 ${result.stove.toFixed(2)}、淋浴 ${result.shower.toFixed(2)}、排风 ${result.vent.toFixed(2)}、油烟机 ${result.hood.toFixed(2)}、净化 ${result.purifier.toFixed(2)}、电脑 ${result.computer.toFixed(2)}、水泵 ${result.pump.toFixed(2)} kW。
+用电 = 基础 ${state.baseLoad.toFixed(2)} + 设备 ${result.added.toFixed(2)} kW。设备含照明 ${result.lights.toFixed(3)}、感应照明 ${result.sensorLights.toFixed(3)}、屏幕 ${result.screens.toFixed(2)}、安防 ${result.security.toFixed(2)}、空调 ${result.cooling.toFixed(2)}、灶台 ${result.stove.toFixed(2)}、主卫淋浴 ${result.shower.toFixed(2)}、老人浴室淋浴 ${result.showerOld.toFixed(2)}、排风 ${result.vent.toFixed(2)}、油烟机 ${result.hood.toFixed(2)}、净化 ${result.purifier.toFixed(2)}、电脑 ${result.computer.toFixed(2)}、水泵 ${result.pump.toFixed(2)} kW。
 用电超出光伏的部分由电网补齐，发电多出的部分计为富余。`)
   readout('water-math', `雨强 × 屋面收集面积 × 回收系数 ÷ 60。当前 ${state.weather === 'rain' ? state.rainfall : 0} × ${collectionArea} × ${collectionEfficiency} ÷ 60 ≈ ${runoff(state).toFixed(1)} L/min。储罐满后溢流，灌溉每分钟消耗 ${irrigationRate} L。`)
   pressed('sun', String(state.time))
   pressed('weather', state.weather)
   pressed('incident', state.incident)
+  pressed('assist', state.assistPoint)
   pressed('room', state.smartRoom)
   pressed('home', state.roomModes[state.smartRoom])
   cutaway.setAttribute('aria-pressed', String(state.cutaway))
@@ -363,7 +402,7 @@ function sync() {
     const kitchenButton = element<HTMLButtonElement>('kitchen-window-toggle')
     livingButton.textContent = state.windowOpen ? '关闭客厅南窗' : '打开客厅南窗'
     livingButton.setAttribute('aria-pressed', String(state.windowOpen))
-    kitchenButton.textContent = state.kitchenWindowOpen ? '关闭厨房南窗' : '打开厨房南窗'
+    kitchenButton.textContent = state.kitchenWindowOpen ? '关闭厨房北窗' : '打开厨房北窗'
     kitchenButton.setAttribute('aria-pressed', String(state.kitchenWindowOpen))
     const air = ventilation(state)
     readout('window-state', air.windows + '/2 开启')
@@ -401,27 +440,38 @@ function sync() {
     const settings = roomSettings(state,state.smartRoom)
     const lit = lightingAt(state, state.smartRoom)
     const occupied = Object.values(state.presence).filter(Boolean).length
-    readout('presence-count', occupied + '/3 间有人')
+    readout('presence-count', occupied + '/3 传感器有人')
     const presenceAuto = element<HTMLButtonElement>('presence-auto')
     presenceAuto.textContent = '自动照明 · ' + (state.presenceAuto ? '开启' : '关闭')
     presenceAuto.setAttribute('aria-pressed', String(state.presenceAuto))
-    element('presence-rooms').innerHTML = Object.entries(smartRooms).map(([id, room]) =>
-      '<button type="button" data-presence="' + id + '" aria-pressed="' + state.presence[id as SmartRoom] + '">'
-        + '<span>' + room.label + '</span><b>' + (state.presence[id as SmartRoom] ? '有人' : '无人') + '</b></button>').join('')
+    element('presence-rooms').innerHTML = Object.entries(sensorRooms).map(([id, room]) =>
+      '<button type="button" data-presence="' + id + '" aria-pressed="' + state.presence[id as SensorRoom] + '">'
+        + '<span>' + room.label + '</span><b>' + (state.presence[id as SensorRoom] ? '有人' : '无人') + '</b></button>').join('')
     const envKeys = Object.keys(environmentDevices) as EnvironmentDevice[]
     const activeEnv = envKeys.filter(key => state.env[key])
     readout('env-count', activeEnv.length + ' 台开启')
-    readout('env-power', '环境设备合计 ' + (result.cooling + result.shower + result.vent
+    readout('env-power', '环境设备合计 ' + (result.cooling + result.shower + result.showerOld + result.vent
       + result.hood + result.purifier + result.stove).toFixed(2) + ' kW')
     element('env-summary').innerHTML = envKeys.map(key =>
       '<button type="button" data-env="' + key + '" aria-pressed="' + state.env[key] + '">'
         + environmentDevices[key] + '</button>').join('')
-    readout('smart-device-title', smartRooms[state.smartRoom].label + '设备')
+    readout('smart-device-title', '该房间设备和数据 · ' + smartRooms[state.smartRoom].label)
     readout('screen-value', settings.screen ? '播放中' : '已关闭')
-    element('room-modes').innerHTML = Object.entries(smartRooms).map(([id, room]) =>
-      '<div><dt>' + room.label + '</dt><dd data-room-mode="' + id + '">'
-        + (id === 'study' && state.roomModes.study === 'reading' ? '学习' : home[state.roomModes[id as SmartRoom]].label) + '</dd></div>').join('')
-    readout('light-value', lit.brightness + '%' + (state.presenceAuto && !state.presence[state.smartRoom] ? ' · 感应关灯' : ''))
+    const sleepBox = document.getElementById('sleep-timer')
+    if (sleepBox) {
+      const sleeping = state.roomModes[state.smartRoom] === 'sleep'
+      sleepBox.hidden = !sleeping
+      const deadline = state.sleepTimers?.[state.smartRoom]
+      let status = '未定时'
+      if (deadline) {
+        const left = Math.max(0, deadline - Date.now())
+        status = '定时中 · ' + Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0')
+      } else if (sleeping && state.lights?.[state.smartRoom]?.brightness === 0 && state.lights?.[state.smartRoom]?.curtain === 100) {
+        status = '定时结束 · 灯灭帘开'
+      }
+      readout('sleep-status', status)
+    }
+    readout('light-value', lit.brightness + '%')
     readout('kelvin-value', lit.brightness ? lit.kelvin + ' K' : '灯已关闭')
     readout('curtain-value', settings.curtain + '%')
   }
@@ -459,9 +509,10 @@ function changeMode(mode: Mode, reset = false) {
   if (reset) {
     const defaults = initialState()
     state.paused = false
-    if (mode === 'overview') { Object.assign(state, defaults,{appliances:undefined,bedside:undefined,lights:undefined,climate:undefined}); analysis.reset() }
+    if (mode === 'overview') { Object.assign(state, defaults,{appliances:undefined,bedside:undefined,lights:undefined,climate:undefined,sleepTimers:undefined}); analysis.reset() }
     if (mode === 'comfort' && state.roomModes.living === 'natural') setRoomMode(state, 'living', 'home')
     if (mode === 'comfort') {
+      state.windows = { ...initialState().windows }
       state.windowOpen = false
       state.kitchenWindowOpen = false
     }
@@ -489,11 +540,11 @@ function changeMode(mode: Mode, reset = false) {
   }
   readout('reset', mode === 'overview' ? '重置全部' : '重置演示')
   state.mode = mode
-  state.selected = mode === 'safety' && activeAlert(state) ? incidents[state.incident].sensor : null
+  state.selected = mode === 'safety' && activeAlert(state) ? eventInfo().sensor : null
   state.layer = 'none'
   let target = modeViews[mode]
   if (mode === 'smart') target = state.smartRoom
-  if (mode === 'safety') target = incidents[state.incident].view
+  if (mode === 'safety') target = eventInfo().view
   if (mode === 'green' && state.weather === 'rain') target = 'harvest'
   renderPanel()
   element('panel').scrollTop = 0
@@ -508,9 +559,10 @@ function setView(view: string) {
     state.smartRoom = view as SmartRoom
     renderPanel()
   }
-  if (view !== incidents[state.incident].view || state.mode !== 'safety' || !activeAlert(state)) state.selected = null
+  if (view !== eventInfo().view || state.mode !== 'safety' || !activeAlert(state)) state.selected = null
   if (!['plan','section','walk','living','kitchen','primary','study','bath','entry'].includes(view)) state.layer = 'none'
   state.cutaway = ['plan', 'section', 'bath', 'smoke'].includes(view) || state.layer !== 'none'
+  state.roofHidden = state.mode === 'safety' && state.incident === 'assistance'
   const cinema = Object.hasOwn(smartRooms, view) && state.roomModes[view as SmartRoom] === 'cinema'
   scene.go(view, cinema)
   sync()
@@ -518,8 +570,8 @@ function setView(view: string) {
 
 function triggerAlert() {
   alarmAction(state, 'trigger')
-  state.selected = incidents[state.incident].sensor
-  setView(incidents[state.incident].view)
+  state.selected = eventInfo().sensor
+  setView(eventInfo().view)
 }
 
 function selectIncident(incident: Incident) {
@@ -532,8 +584,7 @@ function selectIncident(incident: Incident) {
 }
 
 function toggleWindow(kind: 'living' | 'kitchen') {
-  if (kind === 'living') state.windowOpen = !state.windowOpen
-  else state.kitchenWindowOpen = !state.kitchenWindowOpen
+  setWindowState(state, kind)
   if (state.windowOpen && state.kitchenWindowOpen) return setView('vent')
   if (state.windowOpen || state.kitchenWindowOpen) {
     return setView(state.windowOpen ? 'window' : 'kitchenWindow')
@@ -548,6 +599,7 @@ function pickDevice(id: string | null) {
   }
   if (id === 'call' && state.mode === 'safety') {
     if (activeAlert(state)) return
+    state.assistPoint = 'room4'
     selectIncident('assistance')
     return triggerAlert()
   }
@@ -568,7 +620,7 @@ function setLayer(layer: Layer) {
   const entering = state.layer === 'none'
   state.layer = layer
   if (layer !== 'none') {
-    if (state.mode !== 'overview') {
+    if (state.mode !== 'overview' && state.mode !== 'comfort') {
       state.mode = 'overview'
       readout('reset','重置全部')
       renderPanel()
@@ -591,13 +643,13 @@ let tourFrame = 0
 const tourSteps: TourStep[] = [
   {
     title: '天空与材质',
-    text: '南向外观查看程序化天空、云层、远景雾化，以及 CC0 材质和 HDRI 环境光。',
+    text: '北向外景查看程序化天空、云层、远景雾化，以及 CC0 材质和 HDRI 环境光。',
     duration: 6.5,
     enter: () => setView('exterior'),
   },
   {
     title: '双窗对流',
-    text: '打开客厅和厨房南窗。室外空气从客厅进入、穿过餐厨并从厨房排出，右侧显示换气次数。',
+    text: '打开客厅南窗和厨房北窗。室外空气从客厅进入、穿过餐厨并从厨房排出，右侧显示换气次数。',
     duration: 8,
     enter: () => {
       changeMode('comfort', true)
@@ -629,13 +681,13 @@ const tourSteps: TourStep[] = [
   },
   {
     title: '存在感应自动照明',
-    text: '将客厅传感器设为无人，自动照明会熄灭客厅灯并同步降低用电；再次切换即可恢复。',
+    text: '将储物间传感器设为无人，自动照明会熄灭储物间感应灯并同步降低用电；再次切换即可恢复。',
     duration: 6.5,
     enter: () => {
       state.smartRoom = 'living'
       state.presenceAuto = true
-      state.presence = { living: false, primary: true, study: true }
-      setView('living')
+      state.presence = { service: false, kitchen: true, oldbath: true }
+      setView('plan')
       sync()
     },
     focus: 'presence-count',
@@ -654,7 +706,7 @@ const tourSteps: TourStep[] = [
   },
   {
     title: '安全求助',
-    text: '切换到安全事件并触发卫生间求助；3D 场景中的呼叫按钮也可以直接点击触发。',
+    text: '切换到安全事件并触发老人房求助；3D 场景中的老人房床头呼叫器也可以直接点击触发。',
     duration: 7,
     enter: () => {
       selectIncident('assistance')
@@ -885,7 +937,16 @@ function events() {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button')
     if (!button) return
     if (button.dataset.camera) return setView(button.dataset.camera)
+    if (button.dataset.layer) return setLayer(button.dataset.layer as Layer)
     if (button.dataset.incident) return selectIncident(button.dataset.incident as Incident)
+    if (button.dataset.assist) {
+      state.assistPoint = button.dataset.assist as typeof state.assistPoint
+      if (state.incident === 'assistance') {
+        renderPanel()
+        setView(eventInfo().view)
+      } else sync()
+      return
+    }
     if (button.dataset.room) return setView(button.dataset.room)
     if (button.dataset.preset) {
       applyPreset(state, button.dataset.preset as Preset)
@@ -898,7 +959,7 @@ function events() {
       return sync()
     }
     if (button.dataset.presence) {
-      const room = button.dataset.presence as SmartRoom
+      const room = button.dataset.presence as SensorRoom
       state.presence[room] = !state.presence[room]
       return sync()
     }
@@ -928,6 +989,15 @@ function events() {
       const wasCinema = state.roomModes[state.smartRoom] === 'cinema'
       setRoomMode(state, state.smartRoom, button.dataset.home as HomeMode)
       if (currentView !== state.smartRoom || wasCinema || button.dataset.home === 'cinema') return setView(state.smartRoom)
+    }
+    if (button.dataset.sleep !== undefined) {
+      if (state.roomModes[state.smartRoom] !== 'sleep') return
+      const minutes = Number(button.dataset.sleep)
+      state.sleepTimers ??= {}
+      if (minutes > 0) state.sleepTimers[state.smartRoom] = Date.now() + minutes * 60000
+      else delete state.sleepTimers[state.smartRoom]
+      if (!Object.keys(state.sleepTimers).length) state.sleepTimers = undefined
+      state.preset = null
     }
     sync()
   })
@@ -962,6 +1032,10 @@ async function start() {
     analysis.clearActivity=()=>scene.life?.clearRecords()
     sync()
     events()
+    setInterval(() => {
+      const changed = settleSleepTimers(state)
+      if (changed || state.sleepTimers) sync()
+    }, 1000)
     overlay.hidden = true
     document.documentElement.dataset.ready = 'true'
   } catch (error) {
