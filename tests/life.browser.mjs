@@ -106,7 +106,9 @@ test('Edge · 生活入口、键鼠、菜单、存档、图层、反复进出及
     await click('[data-l=activity]')
     await wait(()=>inspectHome().state.layer==='activity')
     await delay(1100);await shot('Heatmap')
-    await click('[data-perspective=walk]');await enter()
+    await click('[data-perspective=section]')
+    await wait(()=>inspectHome().scene.view==='section'&&inspectHome().state.layer==='activity')
+    await enter()
     await wait(()=>inspectHome().scene.view==='life')
     const mem=()=>read(()=>({...inspectHome().scene.renderer.info.memory})) // 抄录 Three.js 分配计数。
     await delay(550)
@@ -717,7 +719,7 @@ repair('新户型的交互节点、座面、枕头和相机近裁面与实际模
     for(const [id,seat] of Object.entries({
       meal:'Chair_seat007',desk:'Room8_chair_seat',sofa:'Long_sofa_cushion001',
       chair:'North_armchair_cushion',south:'South_armchair_cushion',
-      single:'Room8_pillow',bed:'Room11_pillow',
+      single:'Room8_pillow',bed:'Room11_pillow',elder1:'Room1Elder_pillow002',elder2:'Room1Elder_pillow',
     })){
       const q=sites.find(q=>q.id===id),p=l.p,b=l.behavior
       Object.assign(p,{x:q.x,z:q.z,yaw:q.yaw})

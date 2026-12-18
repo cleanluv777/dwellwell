@@ -21,7 +21,7 @@ export class Job {
   constructor(site:Site,action:string){
     this.site=site;this.action=action
     this.swimming=site===poolExit||action==='EnterPool'
-    this.bed=site.id==='bed'||site.id==='single'
+    this.bed=!!site.bed
     this.seated=site.height>0
   }
   get name(){return this.action==='Dawn'?'Sleep':this.action}
@@ -85,7 +85,7 @@ export class Behavior {
       if(j.action==='Shower')d.shower=false
       if(j.action==='UseComputer')s.computer=false
       if(j.action==='WatchTV'||j.action==='ReadBook')setRoomMode(s,'living','home')
-      if(j.bed)setRoomMode(s,j.site.room as SmartRoom,'home')
+      if(j.bed&&(j.site.room==='primary'||j.site.room==='study'))setRoomMode(s,j.site.room,'home')
     }
     p.rest=null
     if(force||!j.seated&&!j.swimming||!j.progress){this.job=undefined;return}
@@ -124,7 +124,10 @@ export class Behavior {
       case 'mode':setRoomMode(s,room,s.roomModes[room]==='reading'?'home':'reading');break
       case 'WatchTV':case 'ReadBook':setRoomMode(s,'living',k==='WatchTV'?'cinema':'reading');break
       case 'UseComputer':s.computer=true;break
-      case 'Sleep':case 'Dawn':setRoomMode(s,room,'sleep');p.outfit='Night';break
+      case 'Sleep':case 'Dawn':
+        if(room==='primary'||room==='study')setRoomMode(s,room,'sleep')
+        p.outfit='Night'
+        break
       case 'Daily':case 'Night':case 'Swimwear':p.outfit=k;break
       case 'cooling':case 'purifier':case 'hood':case 'vent':
         d[k]=!d[k];this.toast(labels[k]+' · '+(d[k]?'已开启':'已关闭'));break

@@ -1,5 +1,5 @@
-import { distance, segment, type Point, type Blocked } from './navigation.ts'
-import type { Player } from './model.ts'
+import { clamp, distance, segment, type Point, type Blocked, type Rect } from './navigation.ts'
+import { space, type Player } from './model.ts'
 import type { State } from '../simulation.ts'
 
 export const labels:Record<string,string>={
@@ -9,12 +9,16 @@ export const labels:Record<string,string>={
   cooler:'目标温度 −1 °C',warmer:'目标温度 +1 °C',light:'开关灯光',dim:'调节亮度',tone:'切换色温',curtain:'开合窗帘',mode:'切换房间模式',
   can:'拿起水壶',drop:'放回水壶',FillCan:'给水壶装水',WaterPlants:'浇花',pump:'自动灌溉',EnterPool:'沿台阶入水',ExitPool:'上岸',
   garage:'开关车库门',car:'检查车门',entry:'开关入户门',home:'回家模式',away:'离家模式',meter:'查看配电箱',
-  alarm:'触发安全演示',handle:'处理告警',Idle:'站立',Run:'跑步',Walk:'行走',Swim:'游泳',SwimIdle:'踩水'
+  security:'打开安全中控',alarm:'触发安全演示',handle:'处理告警',Idle:'站立',Run:'跑步',Walk:'行走',Swim:'游泳',SwimIdle:'踩水'
 }
-export type Site=Point & {id:string,name:string,node:string,room:string,yaw:number,actions:string[],end:Point,height:number,range:number}
+export type Site=Point & {id:string,name:string,node:string,room:string,yaw:number,actions:string[],end:Point,height:number,range:number,bed?:Rect}
 const N=Math.PI,S=0,E=N/2,W=-E
 function site(id:string,name:string,node:string,room:string,x:number,z:number,yaw:number,actions:string[],ex=x,ez=z,height=0,range=1.35):Site{
   return {id,name,node,room,x,z,yaw,actions,end:{x:ex,z:ez},height,range}
+}
+// 床边任一可见位置都能选中床。真正上床仍沿无碰撞路线先到床尾，再对齐枕头。
+function bed(id:string,name:string,node:string,room:string,x:number,z:number,yaw:number,ex:number,ez:number,bounds:Rect):Site{
+  return {...site(id,name,node,room,x,z,yaw,['Sleep','Dawn','wake'],ex,ez,.90),bed:bounds}
 }
 const seat=['SitIdle','LeanBack','WatchTV','ReadBook']
 const panel=['light','dim','tone','curtain','mode']
@@ -29,12 +33,15 @@ export const sites:Site[]=[
   site('studyLight','儿童房床头灯','ChildBedLamp','study',4.78,-1.36,S,['bedLight']),
   site('chair','北侧阅读椅','North_armchair_cushion','living',-.55,1.87,S,['ReadBook','SitIdle','LeanBack'],-.55,1.16,.63),
   site('south','南侧阅读椅','South_armchair_cushion','living',-.55,3.33,N,['ReadBook','SitIdle','LeanBack'],-.55,4.04,.63),
-  site('living','客厅面板','LivingPanel','living',1.00,4.35,E,panel),
+  site('living','客厅中控屏','LivingPanel','living',1.00,4.08,E,['security',...panel]),
   site('air','空调与净化','AirPanel','living',1.00,1.00,E,['cooling','cooler','warmer','purifier']),
   site('primary','主卧面板','PrimaryPanel','primary',4.53,3.00,N,panel),
   site('study','儿童房面板','StudyPanel','study',4.19,-3.05,N,panel),
-  site('bed','主卧大床','Room11_mattress','primary',4.39,3.96,W,['Sleep','Dawn','wake'],5.76,3.96,.90),
-  site('single','儿童房单人床','Room8_mattress','study',3.96,-3.04,N,['Sleep','Dawn','wake'],3.96,-1.69,.90),
+  bed('bed','主卧大床','Room11_mattress','primary',4.39,3.96,W,5.76,3.96,[4.74,3.44,6.8,5.24]),
+  bed('single','儿童房单人床','Room8_mattress','study',3.96,-3.04,N,3.96,-1.69,[3.46,-2.70,4.46,-.64]),
+  // 两间老人房共用同一套模型，导出时按顺序为第二张床添加 001 后缀。
+  bed('elder1','老人房1大床','Room1Elder_mattress001','room4',-4.39,-4.28,E,-5.76,-4.28,[-6.90,-4.88,-4.74,-2.925]),
+  bed('elder2','老人房2大床','Room1Elder_mattress','room1',-4.39,3.22,E,-5.76,3.22,[-6.90,2.625,-4.74,4.58]),
   site('closet','衣帽间衣柜','WardrobeL','primary',3.4,1.45,E,['Daily','Night','Swimwear']),
   site('desk','儿童房书桌','Laptop_keyboard','study',5.73,-2.58,E,['UseComputer'],5.83,-2.00,.63),
   site('cold','冰箱','FridgePivot','kitchen',-.25,-4.67,N,['PickUp']),
@@ -77,15 +84,24 @@ export function choices(site:Site,p:Player,s:State){
   if(site.actions.includes('alarm')&&(s.alert==='pending'||s.alert==='confirmed'))list.unshift('handle') // 报警期间显示联动处理入口。
   return list
 }
+export function interactionPoint(p:Point,site:Site):Point{
+  if(!site.bed)return site
+  // 将视线终点留在床框碰撞盒外，仍需通过其余墙体和家具的遮挡检测。
+  const [x0,z0,x1,z1]=site.bed
+  return {x:clamp(p.x,x0-.06,x1+.06),z:clamp(p.z,z0-.06,z1+.06)}
+}
 export function candidates(p:Player,s:State,yaw:number,wall:Blocked){
   if(p.swimming)return distance(p,poolExit)<1.55||p.needs[0]<12?[poolExit]:[]
   const scored:{site:Site,score:number}[]=[]
+  const room=space(p)
   for(const site of sites){
-    const d=distance(p,site)
-    if(d>site.range||!choices(site,p,s).length||!segment(p,site,wall))continue
+    if(site.bed&&site.room!==room)continue
+    const target=interactionPoint(p,site)
+    const d=distance(p,target)
+    if(d>site.range||!choices(site,p,s).length||!segment(p,target,wall))continue
     if((site.id==='front'&&p.z>=-6.0)||(site.id==='back'&&p.z<-6.0))continue
     // 朝向和镜头方向各贡献一部分优先级，近距离仍可操作身侧家具。
-    const bearing=Math.atan2(site.x-p.x,site.z-p.z) // 由水平坐标求目标相对 +Z 的夹角。
+    const bearing=Math.atan2(target.x-p.x,target.z-p.z) // 由水平坐标求目标相对 +Z 的夹角。
     const score=d-.15*Math.cos(bearing-p.yaw)+.18*Math.cos(bearing+yaw) // 夹角余弦即单位向量点积。
     scored.push({site,score}) // 收集可见目标。
   }

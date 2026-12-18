@@ -160,8 +160,8 @@ export const incidents = {
   pool: {
     label: '泳池越界', sensor: 'pool', lamp: 'pool', room: null, view: 'pool',
     name: '泳池入口感应器', location: '花园泳池', position: [-2.48, .94, -9.60], interior: false,
-    trigger: '模拟越过警戒线', action: '确认泳池告警', finish: '解除警戒',
-    steps: ['入口感应器报警，池边标红', '已确认泳池警戒范围', '人员撤离，恢复监测'],
+    trigger: '模拟儿童走向池边', action: '确认泳池告警', finish: '解除警戒',
+    steps: ['检测到儿童独自进入警戒区', '已确认告警，核查儿童位置', '确认儿童离开警戒区，恢复监测'],
   },
   garage: {
     label: '车库门未关', sensor: 'garage', lamp: 'garage', room: null, view: 'garage',
@@ -234,6 +234,7 @@ export interface State {
   armed: boolean
   garageClosed: boolean
   paused: boolean
+  alarmAt?: number
   alert: AlertState
   incident: Incident
   assistPoint: AssistancePoint
@@ -253,7 +254,7 @@ export function initialState(mode: Mode = 'overview'): State {
   return {
     mode, layer: 'none', cutaway: mode === 'safety', roofHidden: false, time: 12,
     weather: 'sunny', rainfall: 14, irrigating: false, baseLoad: 2.9,
-    preset: 'home', armed: false, garageClosed: false, paused: false, alert: 'ready', incident: 'assistance',
+    preset: 'home', armed: false, garageClosed: false, paused: false, alarmAt: undefined, alert: 'ready', incident: 'assistance',
     smartRoom: 'living', roomModes: { living: 'home', primary: 'home', study: 'home' }, assistPoint: 'room4',
     presenceAuto: true, presence: { service: true, kitchen: true, oldbath: true }, selected: null,
     windowOpen: false, kitchenWindowOpen: false,
@@ -377,6 +378,7 @@ export function settleSleepTimers(s: State, now=Date.now()) {
 
 export function alarmAction(s: State, action: 'trigger' | 'confirm' | 'clear') {
   if (action === 'trigger' && !activeAlert(s)) {
+    s.alarmAt = Date.now()
     s.alert = 'pending'
     if (s.incident === 'garage') s.garageClosed = false
     if (s.incident === 'smoke') s.env.cooking = true

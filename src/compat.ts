@@ -24,7 +24,6 @@ const centered: Record<string, CenterSpec> = {
   PrimaryDiffuser: { center: [4.55, 2.80, 4.24] },
   StudyDiffuser: { center: [4.55, 2.80, -2.10] },
   TableBook: { center: [1.73, .855, 2.69] },
-  LivingPanel: { center: [1.55, 1.30, 4.35], rotationY: -Math.PI / 2 },
   AirPanel: { center: [1.55, 1.30, 1.00], rotationY: -Math.PI / 2 },
   PrimaryPanel: { center: [4.53, 1.30, 2.70] },
   StudyPanel: { center: [4.19, 1.30, -3.64] },

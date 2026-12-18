@@ -1,0 +1,49 @@
+.security-tools { display:flex; gap:6px; margin-top:12px }
+.security-tools button, #security-center button { padding:8px 11px; border-radius:9px; border:1px solid var(--line); background:#fff; color:var(--forest); font-size:12px; font-weight:600 }
+.security-tools #open-center { flex:1; background:#214637; color:#f7ffec; border-color:transparent }
+.security-tools button:hover, #security-center button:hover { filter:brightness(.94) }
+#pool-options { display:flex; align-items:center; gap:6px; font-size:13px; margin:12px 0; cursor:pointer }
+#pool-options input { accent-color:#225540 }
+#pool-info { min-height:20px; font-weight:600 }
+#security-center { width:min(540px,94vw); max-height:88dvh; padding:0; border:0; border-radius:21px; background:var(--surface); color:var(--ink); box-shadow:0 28px 95px #061d1e52 }
+#security-center::backdrop { background:#0b221fa6; backdrop-filter:blur(4px) }
+#security-center header, #center-event>div, .sound-row { display:flex; justify-content:space-between; align-items:center; gap:12px }
+#security-center header { position:sticky; top:0; z-index:1; background:#183e32; color:white; padding:20px 25px }
+#security-center header small { color:#c5e6ad; letter-spacing:.13em }
+#security-center h2 { font-size:23px; margin:4px 0 0 }
+#security-center #close-center { font-size:24px; padding:0; height:34px; width:34px; color:white; background:#ffffff14; border:1px solid #ffffff36; border-radius:50% }
+.center-body { padding:22px 24px; font-size:14px }
+#center-event { padding:18px; border-radius:15px; background:#e8f1e4; color:#274c38 }
+#center-event[data-status=pending] { background:#fbe6de; color:#842e20 }
+#center-event[data-status=confirmed] { background:#f9edd1; color:#755120 }
+#center-event strong { font-size:19px }
+#center-status { font-size:12px; font-weight:650; white-space:nowrap }
+#center-status::before { content:'●'; margin-right:5px }
+#center-event p { margin:10px 0 0; line-height:1.55 }
+#center-location { font-size:13px; font-variant-numeric:tabular-nums }
+#security-center #center-resolve { margin-top:15px; background:#1d4839; color:white; font-size:14px; border:none; width:100%; padding:11px }
+.sound-row { padding:18px 0; border-bottom:1px solid var(--line) }
+.sound-row button { white-space:nowrap }
+#sound-note, #history-note, #alarm-history small { display:block; font-size:12px; color:#576b61; margin:5px 0 0; line-height:1.6 }
+#security-center h3 { margin:18px 0 0; font-size:16px }
+#history-count { font-size:12px; color:var(--muted); margin-left:5px }
+#alarm-history { list-style:none; margin:12px 0 0; padding:0; font-size:13px }
+#alarm-history li { display:grid; grid-template-columns:1fr auto; column-gap:10px; padding:12px 0; border-top:1px solid var(--line) }
+#alarm-history small { grid-column:1/-1; font-variant-numeric:tabular-nums }
+#alarm-history b { color:#42664e; font-size:12px }
+#alarm-history b[data-status=pending] { color:#aa3b25 }
+#family-phone,body.living .viewport>#family-phone:not([hidden]) { display:flex!important; position:absolute; z-index:4; left:50%; transform:translateX(-50%); top:13px; width:min(340px,calc(100% - 190px)); border:1px solid #ffffffab; background:#fffdf6f7; box-shadow:0 9px 30px #11281c38; border-radius:17px; overflow:hidden }
+#family-phone[hidden] { display:none!important }
+#family-phone button { text-align:left; background:none; border:0; color:var(--ink) }
+#family-phone #phone-open { display:grid; gap:5px; padding:13px 0 13px 15px; flex:1; font-size:12px; line-height:1.45 }
+#phone-open small { font-size:11px; color:var(--muted) }
+#phone-time { float:right; font-variant-numeric:tabular-nums }
+#phone-open strong { font-size:14px; color:#a03725 }
+#phone-close { align-self:flex-start; padding:8px 12px; font-size:19px }
+body.living .viewport>#family-phone:not([hidden]) { left:18px; transform:none; top:210px; width: min(280px,28vw) }
+@media (max-width:850px) {
+  #family-phone { top:51px; width:min(340px,92%) }
+  body.living .viewport>#family-phone:not([hidden]) { top:236px; left:4%; width:92% }
+  .center-body { padding:15px }
+  #security-center header { padding:15px 18px }
+}

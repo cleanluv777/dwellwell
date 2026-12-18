@@ -90,7 +90,7 @@ function controls(layer:Metric,o:Options,detailed:boolean,state:State) {
     </section>
     <section class="panel-section field-view">
       <div class="section-label"><h2>观察视角</h2><span id="field-unit"></span></div>
-      ${choices('perspective',[['plan','正交俯视'],['section','三维剖视'],['walk','漫游']])}
+      ${choices('perspective',[['plan','正交俯视'],['section','三维剖视']])}
       <div class="switches">${toggle('labels','标签')}${activity?'':toggle('contours','等值线')}
       ${layer==='particles'||layer==='humidity'?toggle('motion',layer==='particles'?'颗粒':'水雾'):''}</div>
       <div class="opacity-row"><label for="field-opacity">透明度</label>
@@ -281,8 +281,6 @@ export class LayerPanel {
       this.legend.innerHTML = '<b>'+label+' · '+(detailed?'模拟':'标准状态')+'</b><div class="color-ramp"></div><div class="range-labels"><span>'+min+' '+unit+'</span><span>'+max+'+ '+unit+'</span></div>'
       this.legend.querySelector<HTMLElement>('.color-ramp')!.style.background = 'linear-gradient(to right,'+palettes[layer].join(',')+')'
     }
-    // 定位图层面板内的漫游按钮，使按钮文字和实际点击行为一致。
-    this.root.querySelector('[data-perspective="walk"]')!.textContent = view === 'walk' ? '退出漫游' : '漫游'
     for (const [key,value] of Object.entries({metric:layer,source:o.source,member:o.member,sky:s.weather,perspective:view,zone:o.focus})) {
       this.root.querySelectorAll<HTMLButtonElement>('[data-'+key+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[key]===value)))
     }

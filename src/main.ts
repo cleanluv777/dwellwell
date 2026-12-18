@@ -1,4 +1,5 @@
 import './style.css'
+import { SecurityCenter } from './securityCenter'
 import { settings as roomSettings } from './simulation'
 import { LayerPanel } from './layerPanel'
 import { devices as environmentDevices } from './layerData'
@@ -14,32 +15,26 @@ const nav = element('mode-nav')
 const viewMenu = element<HTMLSelectElement>('view-select')
 const layerMenu = element<HTMLSelectElement>('layer')
 const cutaway = element<HTMLButtonElement>('section')
-const walkButton = document.querySelector<HTMLButtonElement>('[data-view="walk"]')!
 const overlay = element('loading')
 let analysis: LayerPanel
 const modeViews: Record<Mode, string> = { overview: 'overview', safety: 'room4', comfort: 'living', green: 'roof', smart: 'living' }
-const viewInstructions = {
-  orbit: '拖动旋转 · 滚轮缩放 · 点击设备查看详情',
-  ready: '点击画面锁定鼠标',
-  pending: '正在请求鼠标锁定 · Esc 暂停',
-  locked: 'WASD 移动 · Shift 加速 · 鼠标转向 · Esc 释放鼠标',
-  paused: '点击画面继续漫游',
-  fallback: 'WASD 移动 · Shift 加速 · 拖动转向 · Esc 暂停',
-  touch: '滑动转向 · 轻点选取',
-}
 const layerOptions = Object.entries(layers).map(([key, layer]) => '<option value="' + key + '">' + layer.name + '</option>').join('')
 const state = initialState()
+let resumeLife = false
+const security = new SecurityCenter(state, openSecurity, resolveSecurity, () => {
+  if (resumeLife && scene.life?.ready && !document.hidden) scene.life.pause(false)
+  resumeLife = false
+})
 const eventInfo = () => currentIncident(state)
-const menuViewIds = ['overview','exterior','plan','section','living','primary','study','room4','kitchen','garage']
+const menuViewIds = ['overview','exterior','plan','section','living','security','primary','study','room4','kitchen','garage','pool','smoke']
 let currentView = 'overview'
 let scene: HouseScene
 
 nav.innerHTML = Object.entries(modes).map(([id, mode]) =>
   '<button type="button" data-mode="' + id + '" aria-pressed="false"><span aria-hidden="true">' + mode.glyph + '</span>' + mode.name + '</button>',
 ).join('')
-// 漫游使用独立占位项，选择入户视点时也能触发视点切换。
 nav.insertAdjacentHTML('beforeend','<button type="button" data-mode="life" aria-pressed="false"><span aria-hidden="true">♙</span>模拟生活</button>') // 在现有导航末尾追加模式。
-viewMenu.innerHTML = '<option value="device" disabled hidden>设备特写</option><option value="walk" disabled hidden>切换视点</option>' +
+viewMenu.innerHTML = '<option value="device" disabled hidden>设备特写</option>' +
   Object.entries(views).filter(([id]) => menuViewIds.includes(id))
     .map(([id, view]) => '<option value="' + id + '">' + view.title + '</option>').join('')
 layerMenu.innerHTML = layerOptions
@@ -61,10 +56,9 @@ element('shortcuts').innerHTML = `
   <h2>环境与活动</h2>
   <div class="quick-list">${Object.entries(layers).map(([id, layer]) =>
     `<button data-layer="${id}">${layer.name}</button>`).join('')}</div>
-  <h2>漫游与演示</h2>
-  <button id="quick-walk" data-camera="walk">室内漫游</button>
   <details class="keys"><summary>键盘操作</summary>
-  <p>点击画面锁定鼠标<br>移动鼠标转向<br>WASD / 方向键移动<br>按住 Shift 加速<br>Esc 暂停漫游<br>再点画面恢复控制<br>R 回到总览 · F 聚焦<br>H 净屏 · 空格暂停演示</p></details>`
+  <p>R 回到总览 · F 聚焦<br>H 净屏 · 空格暂停演示</p>
+  <p>模拟生活<br>WASD 移动<br>Shift 跑步 · E 交互<br>Tab 切换目标 · Esc 菜单</p></details>`
 
 const controls = {
   overview: () => `
@@ -98,16 +92,22 @@ const controls = {
       ? `<h3>选择求助点</h3>${optionButtons('assist', Object.entries(assistancePoints).map(([id, point]) => [id, point.label]))}`
       : ''
     return `
+      <div class="security-tools">
+        <button type="button" id="open-center">安全中控 · 记录</button>
+        <button type="button" data-camera="security">定位屏幕</button>
+        <button type="button" id="panel-sound">静音</button>
+      </div>
       <section class="panel-section">
-        <p class="house-status"></p>
         <h2>选择安全事件</h2>
         ${optionButtons('incident', Object.entries(incidents).map(([id, item]) => [id, item.label]))}
         ${assist}
       </section>
       <section class="panel-section">
         <div class="section-label"><h2>${event.name}</h2><strong id="alert-state" class="state-tag" aria-live="polite"></strong></div>
-        <p>用下方按钮模拟事件，完成处置后可切换其他事件。</p>
-        <p class="weather-note">点击画面中的呼叫器也能触发求助。解除报警后可切换求助点。</p>
+        ${state.incident === 'pool' ? `
+          <label id="pool-options"><input type="checkbox" id="pool-guardian">有成人陪同</label>
+          <p id="pool-info" role="status">黄色虚线标出警戒区。</p>` : ''}
+        ${state.incident === 'assistance' ? '<p>也可直接点击场景中的呼叫器发出求助。</p>' : ''}
         <button id="trigger-alert" type="button" class="primary-button">${event.trigger}</button>
         <div class="action-row">
           <button id="confirm-alert" type="button">${event.action}</button>
@@ -284,7 +284,7 @@ function renderPanel() {
   const incidentTips = {
     smoke: '模拟厨房烟雾，观察关灶前后烟雾和用电的变化。',
     garage: '模拟车库门未关，切到智慧页选择离家，再回来验门。',
-    pool: '模拟泳池越界，观察池边警戒线与感应器的变化。',
+    pool: '儿童进入警戒区时，若两米内没有成人陪同，系统会自动报警。此距离为演示设定。',
     assistance: '触发求助后，观察报警灯和房间高亮，再确认并解除。'
   }
   panel.style.setProperty('--mode-color', mode.color)
@@ -346,13 +346,6 @@ function showDevice() {
   section.innerHTML = '<h2>' + device.name + '</h2><p>' + location + ' · ' + device.kind + '</p><strong>' + (statuses[device.id] ?? '在线') + '</strong>'
 }
 
-function syncNavigation() {
-  const input = scene.navigation
-  element('view-hint').textContent = input === 'orbit' && state.layer !== 'none'
-    ? '点击房间突出显示 · 再次点击取消' : viewInstructions[input]
-  element('crosshair').hidden = input !== 'locked'
-}
-
 function sync() {
   scene.apply(state)
   panel.dataset.rain = String(state.mode === 'green' && state.weather === 'rain')
@@ -384,12 +377,10 @@ function sync() {
   pressed('room', state.smartRoom)
   pressed('home', state.roomModes[state.smartRoom])
   cutaway.setAttribute('aria-pressed', String(state.cutaway))
-  walkButton.setAttribute('aria-pressed', String(currentView === 'walk'))
   viewMenu.value = currentView
-  readout('view-title', currentView === 'walk' ? '室内漫游' : currentView === 'device' ? '设备特写' : views[currentView].title)
-  syncNavigation()
-  walkButton.textContent = currentView === 'walk' ? '退出漫游' : '室内漫游'
-  readout('quick-walk', walkButton.textContent)
+  readout('view-title', currentView === 'device' ? '设备特写' : views[currentView].title)
+  readout('view-hint', state.layer === 'none'
+    ? '拖动旋转 · 滚轮缩放 · 点击设备查看详情' : '点击房间突出显示 · 再次点击取消')
   readout('time-value', formatTime(state.time))
   readout('load-value', state.baseLoad.toFixed(1) + ' kW')
   readout('natural', state.roomModes.living === 'natural' ? '结束采光测试 · 恢复日常' : '客厅采光测试 · 关灯开帘')
@@ -481,9 +472,19 @@ function sync() {
     panel.querySelectorAll<HTMLButtonElement>('[data-assist]').forEach(button => {
       button.disabled = activeAlert(state) && state.assistPoint !== button.dataset.assist
     })
-    readout('alert-state', alerts[state.alert])
+    security.soundControls()
+    const testing = scene.poolWatch.running && state.incident === 'pool'
+    const guardian = element<HTMLInputElement>('pool-guardian')
+    if (guardian) {
+      guardian.disabled = testing || activeAlert(state)
+      if (activeAlert(state)) {
+        guardian.checked = false
+        readout('pool-info', state.alert === 'pending' ? eventInfo().steps[0] : eventInfo().steps[1])
+      } else if (state.alert === 'cleared' && !testing) readout('pool-info',eventInfo().steps[2])
+    }
+    readout('alert-state', testing ? '检测中' : alerts[state.alert])
     element('alert-state').dataset.status = state.alert
-    element<HTMLButtonElement>('trigger-alert').disabled = state.alert === 'pending' || state.alert === 'confirmed'
+    element<HTMLButtonElement>('trigger-alert').disabled = testing || activeAlert(state)
     element<HTMLButtonElement>('confirm-alert').disabled = state.alert !== 'pending'
     element<HTMLButtonElement>('clear-alert').disabled = state.alert !== 'confirmed'
     const step = ['ready', 'pending', 'confirmed', 'cleared'].indexOf(state.alert)
@@ -507,6 +508,7 @@ function syncWater() {
 }
 
 function changeMode(mode: Mode, reset = false) {
+  scene.poolWatch.running = false
   scene.life?.exit()
   if (reset) {
     const defaults = initialState()
@@ -554,20 +556,53 @@ function changeMode(mode: Mode, reset = false) {
 }
 
 function setView(view: string) {
-  // 工具栏、快捷工具和图层面板共用同一条进入和退出路径。
-  if (view === 'walk' && currentView === 'walk') view = state.layer === 'none' ? 'overview' : 'plan'
   currentView = view
   if (state.mode === 'smart' && Object.hasOwn(smartRooms, view) && state.smartRoom !== view) {
     state.smartRoom = view as SmartRoom
     renderPanel()
   }
   if (view !== eventInfo().view || state.mode !== 'safety' || !activeAlert(state)) state.selected = null
-  if (!['plan','section','walk','living','kitchen','primary','study','bath','entry'].includes(view)) state.layer = 'none'
+  if (!['plan','section','living','kitchen','primary','study','bath','entry'].includes(view)) state.layer = 'none'
   state.cutaway = ['plan', 'section', 'bath', 'smoke'].includes(view) || state.layer !== 'none'
   state.roofHidden = state.mode === 'safety' && state.incident === 'assistance'
   const cinema = Object.hasOwn(smartRooms, view) && state.roomModes[view as SmartRoom] === 'cinema'
   scene.go(view, cinema)
   sync()
+}
+
+function openSecurity() {
+  if (security.opened) return
+  const life = scene.life
+  resumeLife = !!life?.ready && !state.paused
+  if (resumeLife) life!.pause(true)
+  security.open()
+}
+
+function resolveSecurity() {
+  if (!activeAlert(state)) return
+  const life = scene.life
+  if (life?.ready) {
+    const previous = state.alert
+    life.behavior.resolve(life.p,state)
+    if (previous === state.alert) {
+      readout('center-message','请先离开车库卷门下方，再操作车库门。')
+      return
+    }
+    scene.apply(state)
+    life.save()
+  } else {
+    alarmAction(state,state.alert === 'pending' ? 'confirm' : 'clear')
+    sync()
+  }
+}
+
+function startPoolTest() {
+  if (activeAlert(state) || scene.poolWatch.running) return
+  state.paused = false
+  state.alert = 'ready'
+  scene.poolWatch.start(element<HTMLInputElement>('pool-guardian').checked)
+  setView('pool')
+  readout('pool-info','儿童正走向池边，正在检测陪同情况…')
 }
 
 function triggerAlert() {
@@ -595,6 +630,7 @@ function toggleWindow(kind: 'living' | 'kitchen') {
 }
 
 function pickDevice(id: string | null) {
+  if (id === 'security') return openSecurity()
   if (id === 'window' && state.mode === 'comfort') {
     state.selected = 'window'
     return toggleWindow('living')
@@ -844,6 +880,7 @@ function events() {
     const point = state.selected && callPoints.get(state.selected)
     if (point) state.assistPoint = point
     selectIncident(event)
+    if (event === 'pool') return startPoolTest()
     triggerAlert()
   }
   element('dismiss').onclick = () => pickDevice(null)
@@ -868,11 +905,9 @@ function events() {
     } catch { cleanView(true) }
   }
   document.addEventListener('fullscreenchange', () => readout('fullscreen', document.fullscreenElement ? '退出全屏' : '全屏'))
-  // 监听窗口按键事件，先处理漫游暂停，再分派其他快捷键。
   window.addEventListener('keydown', event => {
+    if (security.opened) return
     if(scene.life?.active)return scene.life.key(event)
-    // 漫游的 Esc 优先于控件过滤，不阻止控件自身关闭下拉列表等默认行为。
-    if (currentView === 'walk' && event.code === 'Escape') return scene.releaseMouse()
     if (event.repeat || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
     if (event.target instanceof HTMLElement && event.target.matches('input,select,textarea,[contenteditable]')) return
     switch (event.code) {
@@ -910,8 +945,6 @@ function events() {
     state.selected = null
     sync()
   })
-  // 点击工具栏按钮时由 setView 统一判断进入或退出漫游。
-  walkButton.addEventListener('click', () => setView('walk'))
   viewMenu.addEventListener('change', () => setView(viewMenu.value))
   layerMenu.addEventListener('change', () => setLayer(layerMenu.value as Layer))
   element('shortcuts').addEventListener('click', event => {
@@ -984,7 +1017,9 @@ function events() {
       state.irrigating = !state.irrigating
       if (state.irrigating) return setView('harvest')
     }
-    if (button.id === 'trigger-alert') return triggerAlert()
+    if (button.id === 'open-center') return openSecurity()
+    if (button.id === 'panel-sound') return security.toggleSound()
+    if (button.id === 'trigger-alert') return state.incident === 'pool' ? startPoolTest() : triggerAlert()
     if (button.id === 'confirm-alert') alarmAction(state, 'confirm')
     if (button.id === 'clear-alert') alarmAction(state, 'clear')
     if (button.dataset.sun) state.time = Number(button.dataset.sun)
@@ -1014,13 +1049,19 @@ async function start() {
   renderPanel()
   try {
     scene = new HouseScene(element('scene'), element('room-labels'), {
+      syncSecurity:()=>security.sync(),
+      openSecurity,
+      poolResult:risk=>{
+        if (risk) return triggerAlert()
+        sync()
+        readout('pool-info','检测到成人陪同，未触发报警。')
+      },
       leaveLife:layer=>{
         changeMode('overview')
         if(layer==='activity')scene.analysis.options.source='today'
         if(layer)setLayer(layer)
       },
       pick: pickDevice,
-      navigationChanged: syncNavigation,
       zone: id => analysis?.focus(id),
       fps: value => {
         readout('fps', value + ' FPS')

@@ -62,6 +62,7 @@ function validHouse(s:State){
   if(climate!==undefined&&(!record(climate)||!entries(climate).every(([id,d])=> // 温湿度及颗粒物偏移可以为负。
     roomIds.includes(id)&&Array.isArray(d)&&d.length===3&&[...d].every(finite))))return false
   return key(modes,s.mode)&&key(layers,s.layer)&&key(weather,s.weather)&&key(incidents,s.incident)
+    &&(s.alarmAt===undefined||range(s.alarmAt,0,8640000000000000))
     &&key(alerts,s.alert)&&key(smartRooms,s.smartRoom)&&(s.preset===null||key(presets,s.preset))
     &&key(assistancePoints,s.assistPoint)
     &&range(s.time,0,24)&&range(s.rainfall)&&range(s.baseLoad)

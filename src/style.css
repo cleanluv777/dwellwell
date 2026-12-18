@@ -72,13 +72,6 @@ main {
 #scene canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 #scene canvas:active { cursor: grabbing; }
 #scene canvas:focus-visible { outline-offset: -3px; }
-#crosshair {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: 14px; height: 14px; z-index: 1; pointer-events: none;
-  background: linear-gradient(white, white) center / 14px 2px no-repeat,
-    linear-gradient(white, white) center / 2px 14px no-repeat;
-  filter: drop-shadow(0 0 1px #12251d);
-}
 #room-labels { pointer-events: none; overflow: hidden; }
 .room-tag {
   position: absolute; left: 0; top: 0; white-space: nowrap; padding: 4px 7px;
@@ -299,7 +292,7 @@ main > * { min-height: 0; }
 #quick button[aria-pressed=true] { background: #294f40; border-color: #294f40; color: #f6ffed; }
 .quick-grid, .quick-list { display: grid; gap: 5px; }
 .quick-grid { grid-template-columns: 1fr 1fr; }
-.quick-list button, #shortcuts > button { width: 100%; text-align: left; padding-left: 10px !important; }
+.quick-list button { width: 100%; text-align: left; padding-left: 10px !important; }
 .quick-list button::before { content: ''; display: inline-block; margin-right: 8px; width: 7px; height: 7px; border-radius: 50%; background: #a6b7a9; }
 .quick-list [data-layer=temperature]::before { background: #de815c; }
 .quick-list [data-layer=humidity]::before { background: #619ec6; }
@@ -461,12 +454,7 @@ body.clean .viewport { height: 100%; border: 0; border-radius: 0; }
 .room-tag.reading strong { color:white; font-size:13px; font-variant-numeric:tabular-nums; }
 .room-tag.reading:is(:hover,.focused) { outline:2px solid white; background:#142d24; z-index:1; }
 .room-tag.reading.alert { background:#9b322b; }
-.viewport:has(.legend:not([hidden])):not(:has([data-view="walk"][aria-pressed="true"])) .view-hint { display:none; }
-.viewport:has(.legend:not([hidden])) .view-hint {
-  bottom: 101px; left: 50%; transform: translateX(-50%); z-index: 1;
-  max-width: calc(100% - 16px); background: #f9fcf0ef;
-}
-.viewport:has([data-view="walk"][aria-pressed="true"]) #split-grip { top: 32%; }
+.viewport:has(.legend:not([hidden])) .view-hint { display:none; }
 .viewport:has(.legend:not([hidden])) .view-tools { bottom:53px; z-index:1; }
 .legend { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; align-items:center; bottom:9px; left:12px; right:auto; min-width:211px; padding:6px 10px; pointer-events:none; }
 .legend b { grid-row:span 2; }
