@@ -410,6 +410,11 @@ body.clean .viewport { height: 100%; border: 0; border-radius: 0; }
 #analysis .switches button { flex:1; }
 #analysis .switch-group { margin:10px 0 4px; }
 #analysis .switch-group h3 { margin:0 0 6px; font-size:12px; color:#45624f; font-weight:600; }
+#analysis .ac-rows { display:flex; flex-direction:column; gap:6px; margin:8px 0 4px; }
+#analysis .ac-row { display:grid; grid-template-columns:82px minmax(0,1fr); align-items:center; gap:8px; }
+#analysis .ac-row > span { font-size:11px; color:#45624f; }
+#analysis .ac-modes { margin:0; gap:3px; }
+#analysis .ac-modes button { padding:5px 3px; font-size:11px; }
 #analysis .window-switches { display:grid; grid-template-columns:1fr 1fr; gap:5px; margin:8px 0; }
 #analysis .pill-switch {
   display:flex; align-items:center; justify-content:space-between; gap:7px;

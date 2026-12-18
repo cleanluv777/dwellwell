@@ -12,14 +12,15 @@ function sample(id, layer, opts = {}, overrides = {}) {
   return roomField(rooms.find(r=>r.id===id),layer,settings).sample
 }
 
-test('南窗受光与时刻、天气联动，空调仅影响客厅', () => {
+test('南窗受光与时刻、天气联动，空调只影响对应房间', () => {
   const noon = sample('living','temperature')
   assert.ok(noon(-3.4,3.7)>noon(-3.4,1))
   for (const sky of [{weather:'rain'}, {time:6}, {weather:'overcast'}]) {
     assert.ok(noon(-3.4,3.7)>sample('living','temperature',{},sky)(-3.4,3.7))
   }
   assert.ok(noon(-1,1)>sample('living','temperature',{cooling:true})(-1,1))
-  assert.equal(sample('primary','temperature',{cooling:true})(-4,-2),sample('primary','temperature')(-4,-2))
+  const primaryCool = sample('primary','temperature',{}, { ac:{...initialState().ac,primary:'cool'} })
+  assert.ok(primaryCool(-4,-2)<sample('primary','temperature')(-4,-2))
 })
 
 test('淋浴、排风和窗边降雨影响湿度，结果不超过 100%', () => {
@@ -76,13 +77,14 @@ test('房间累计时长按成员相加，局部热度不受时间和天气影�
 })
 
 test('开窗会把室外空气混入客厅和厨房，并影响邻近空间', () => {
-  const at = (room, layer, overrides = {}) => sample(room, layer, {}, overrides)(room === 'living' ? -3 : room === 'kitchen' ? 4.8 : 2.6, 2.1)
-  const temperature = at('living', 'temperature')
+  const at = (room, layer, overrides = {}) => sample(room, layer, {}, {outdoorTemp:32,...overrides})(room === 'living' ? -3 : room === 'kitchen' ? 4.8 : 2.6, 2.1)
+  const closed = { windowOpen: false, kitchenWindowOpen: false }
+  const temperature = at('living', 'temperature', closed)
   assert.ok(at('living', 'temperature', { windowOpen: true }) > temperature)
-  assert.ok(at('living', 'humidity', { windowOpen: true }) < at('living', 'humidity'))
-  assert.ok(at('living', 'particles', { windowOpen: true }) < at('living', 'particles'))
-  assert.ok(at('kitchen', 'humidity', { kitchenWindowOpen: true }) < at('kitchen', 'humidity'))
-  assert.ok(at('dining', 'temperature', { kitchenWindowOpen: true }) > at('dining', 'temperature'))
+  assert.ok(at('living', 'humidity', { windowOpen: true }) < at('living', 'humidity', closed))
+  assert.ok(at('living', 'particles', { windowOpen: true }) < at('living', 'particles', closed))
+  assert.ok(at('kitchen', 'humidity', { kitchenWindowOpen: true }) < at('kitchen', 'humidity', closed))
+  assert.ok(at('dining', 'temperature', { kitchenWindowOpen: true }) > at('dining', 'temperature', closed))
 })
 
 test('各成员路线与房间停留记录一致，轨迹点均落在对应房间内', () => {

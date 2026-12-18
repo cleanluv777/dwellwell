@@ -1,4 +1,4 @@
-import { activeAlert, alarmAction, applyPreset, energy, currentIncident, setRoomMode, settings, type SmartRoom, type State } from '../simulation.ts'
+import { acMode, activeAlert, alarmAction, applyPreset, energy, currentIncident, setAcMode, setRoomMode, settings, type SmartRoom, type State } from '../simulation.ts'
 import { labels, poolExit, sites, type Site } from './interaction.ts'
 import { angle, clamp, distance, mix, poolBlocked, route, swimRoute, type Blocked, type Point } from './navigation.ts'
 import { advance, incident, type Player } from './model.ts'
@@ -129,9 +129,15 @@ export class Behavior {
         p.outfit='Night'
         break
       case 'Daily':case 'Night':case 'Swimwear':p.outfit=k;break
-      case 'cooling':case 'purifier':case 'hood':case 'vent':
+      case 'cooling':{
+        const mode=acMode(s,'living')==='off'?'cool':'off'
+        setAcMode(s,'living',mode)
+        this.toast('客厅空调 · '+(mode==='off'?'已关闭':'制冷'))
+        break
+      }
+      case 'purifier':case 'hood':case 'vent':
         d[k]=!d[k];this.toast(labels[k]+' · '+(d[k]?'已开启':'已关闭'));break
-      case 'cooler':case 'warmer':p.setpoint=clamp(p.setpoint+(k==='cooler'?-1:1),17,28);d.cooling=true;this.toast('空调目标 '+p.setpoint+' °C');break
+      case 'cooler':case 'warmer':p.setpoint=clamp(p.setpoint+(k==='cooler'?-1:1),17,28);setAcMode(s,'living','cool');this.toast('空调目标 '+p.setpoint+' °C');break
       case 'PickUp':if(p.food==='empty')p.food='raw';break
       case 'Shower':d.shower=true;break
       case 'Cook':d.cooking=true;break

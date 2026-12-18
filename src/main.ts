@@ -5,8 +5,8 @@ import { LayerPanel } from './layerPanel'
 import { devices as environmentDevices } from './layerData'
 import { HouseScene, views } from './scene'
 import { alerts, assistancePoints, callPoints, currentIncident, devices, formatTime, home, incidents, initialState, irrigationRate, layers, modes, power, rooms, runoff,
-  energy, applyPreset, presets, setRoomMode, alarmAction, activeAlert, lightingAt, ratedPower, collectionArea, collectionEfficiency, sunlight, type Preset,
-  sensorIncidents, sensorRooms, setWindowState, settleSleepTimers, smartRooms, tankCapacity, ventilation, weather, type EnvironmentDevice, type HomeMode, type Incident, type Layer, type Mode, type SensorRoom,
+  energy, applyPreset, presets, setAcMode, setRoomMode, alarmAction, activeAlert, lightingAt, ratedPower, collectionArea, collectionEfficiency, sunlight, type Preset,
+  acIds, acMode, sensorIncidents, sensorRooms, setWindowState, settleSleepTimers, smartRooms, tankCapacity, ventilation, weather, type EnvironmentDevice, type HomeMode, type Incident, type Layer, type Mode, type SensorRoom,
   type SmartRoom, type Weather } from './simulation'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -160,16 +160,6 @@ const controls = {
           <div><dt>通风方式</dt><dd id="ventilation-value"></dd></div>
           <div><dt>换气次数</dt><dd id="ventilation-rate"></dd></div>
         </dl>
-      </div>
-      <div class="analysis-item air-analysis" id="air-analysis">
-        <div class="section-label"><h3>空气分析</h3><small>原有入口保留</small></div>
-        <p>温度、湿度、PM2.5 与活动图层；打开后可使用实时开关、时间和天气。</p>
-        <div class="segmented">
-          <button type="button" data-layer="temperature">温度</button>
-          <button type="button" data-layer="humidity">湿度</button>
-          <button type="button" data-layer="particles">PM2.5</button>
-          <button type="button" data-layer="activity">活动</button>
-        </div>
       </div>
     </section>
     <section class="panel-section analysis-category" id="spatial-analysis">
@@ -444,9 +434,10 @@ function sync() {
     element('presence-rooms').innerHTML = Object.entries(sensorRooms).map(([id, room]) =>
       '<button type="button" data-presence="' + id + '" aria-pressed="' + state.presence[id as SensorRoom] + '">'
         + '<span>' + room.label + '</span><b>' + (state.presence[id as SensorRoom] ? '有人' : '无人') + '</b></button>').join('')
-    const envKeys = Object.keys(environmentDevices) as EnvironmentDevice[]
+    const envKeys = (Object.keys(environmentDevices) as EnvironmentDevice[]).filter(key => key !== 'cooling')
     const activeEnv = envKeys.filter(key => state.env[key])
-    readout('env-count', activeEnv.length + ' 台开启')
+    const activeAc = acIds.filter(id => acMode(state, id) !== 'off').length
+    readout('env-count', activeEnv.length + activeAc + ' 台开启')
     readout('env-power', '环境设备合计 ' + (result.cooling + result.shower + result.showerOld + result.vent
       + result.hood + result.purifier + result.stove).toFixed(2) + ' kW')
     element('env-summary').innerHTML = envKeys.map(key =>
@@ -524,8 +515,11 @@ function changeMode(mode: Mode, reset = false) {
     if (mode === 'comfort' && state.roomModes.living === 'natural') setRoomMode(state, 'living', 'home')
     if (mode === 'comfort') {
       state.windows = { ...initialState().windows }
-      state.windowOpen = false
-      state.kitchenWindowOpen = false
+      state.windowOpen = true
+      state.kitchenWindowOpen = true
+      state.outdoorTemp = defaults.outdoorTemp
+      state.ac = { ...defaults.ac }
+      state.env.cooling = false
     }
     if (mode === 'safety') {
       state.alert = 'ready'
@@ -699,8 +693,9 @@ const tourSteps: TourStep[] = [
     duration: 8,
     enter: () => {
       changeMode('comfort', true)
-      toggleWindow('living')
-      toggleWindow('kitchen')
+      setWindowState(state, 'living', true)
+      setWindowState(state, 'kitchen', true)
+      setView('vent')
     },
     focus: 'window-state',
   },
@@ -717,10 +712,10 @@ const tourSteps: TourStep[] = [
     duration: 7,
     enter: () => {
       changeMode('smart', true)
-      state.env.cooling = true
+      setAcMode(state, 'living', 'cool')
       state.preset = null
-      state.windowOpen = false
-      state.kitchenWindowOpen = false
+      setWindowState(state, 'living', false)
+      setWindowState(state, 'kitchen', false)
       sync()
     },
     focus: 'env-count',

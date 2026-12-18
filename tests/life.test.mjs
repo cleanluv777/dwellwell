@@ -237,8 +237,11 @@ test('1.4 新增住宅字段在旧档中按默认值迁移，残缺或异常值�
   delete old.windowOpen;delete old.kitchenWindowOpen
   const {house}=restore({player:p,house:old})
   eq([house.env.cooking,house.env.cooling,house.env.showerOld,house.presenceAuto,house.presence.service],[false,false,false,true,true])
-  eq([house.windowOpen,house.kitchenWindowOpen],[false,false])
+  eq([house.windowOpen,house.kitchenWindowOpen],[true,true])
+  eq([house.outdoorTemp,house.ac.living],[24,'off'])
   assert.throws(()=>restore({player:p,house:{...s,env:{cooling:true}}})) // 不完整的设备集合视为损坏。
+  assert.throws(()=>restore({player:p,house:{...s,outdoorTemp:41}})) // 室外温度越界。
+  assert.throws(()=>restore({player:p,house:{...s,ac:{...s.ac,primary:'fan'}}})) // 空调只能关闭/制冷/制热。
   assert.throws(()=>restore({player:p,house:{...s,presence:{living:true}}})) // 三个实体传感器必须齐备。
   assert.throws(()=>restore({player:p,house:{...s,presenceAuto:'yes'}}))
 })

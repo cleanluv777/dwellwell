@@ -2702,6 +2702,24 @@ wall_switch("HallLightSwitch", 1.88, -4.60, "x", -1)
 wall_switch("Room1LightSwitch", -3.34, 1.60, "x", -1)
 wall_switch("Room4LightSwitch", -3.34, -2.15, "x", -1)
 
+# Wall-mounted air-conditioner indoor units.  Living and primary are simulated
+# through the comfort panel without a physical unit; the three rooms below
+# receive visible units at the wall positions requested by the user.
+def ac_unit(name, x, z, horizontal, front):
+    ac = group(name, interior)
+    if horizontal:
+        box("AC body", (x, 2.65, z), (.90, .28, .20), "white", ac, bevel=.035)
+        box("AC lower vent", (x, 2.555, z + front * .101), (.74, .032, .012), "trim", ac, bevel=.004)
+        box("AC display", (x + .34, 2.685, z + front * .101), (.06, .024, .008), "ink", ac, bevel=.004)
+    else:
+        box("AC body", (x, 2.65, z), (.20, .28, .90), "white", ac, bevel=.035)
+        box("AC lower vent", (x + front * .101, 2.555, z), (.012, .032, .74), "trim", ac, bevel=.004)
+        box("AC display", (x + front * .101, 2.685, z + .34), (.008, .024, .06), "ink", ac, bevel=.004)
+
+ac_unit("Room4AC", -4.25, -1.90, True, -1)   # 老人房1 · 南墙
+ac_unit("Room1AC", -3.35, 3.60, False, -1)   # 老人房2 · 东墙
+ac_unit("StudyAC", 4.50, -3.57, True, 1)     # 儿童房 · 北墙
+
 # Export the wall-stage model under its own name.  The main app now loads it
 # and uses the original DwellWell GLB only as a compatibility rig source.
 flush_boxes()

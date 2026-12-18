@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  activeAlert, alarmAction, applyPreset, assistance, energy, home, incidents, initialState, presets,
-  environmentPower, lightingAt, power, runoff, sensorLightingAt, setRoomMode, settleSleepTimers,
+  acIds, acMode, acUnits, activeAlert, alarmAction, applyPreset, assistance, energy, home, incidents, initialState, presets,
+  environmentPower, hotBandWindows, lightingAt, power, runoff, sensorLightingAt, setAcMode, setOutdoorTemperature, setRoomMode, settleSleepTimers,
   standardSource, standardStates, sunlight, weather, waterLevel,
 } from '../src/simulation.ts'
 
@@ -132,7 +132,41 @@ test('同一时刻晴阴对比：晴天多发，阴天补电更多', () => {
   near(overcast.surplus, 0)
   assert.ok(sunny.solar - overcast.solar > 3.4)
   assert.ok(overcast.grid > sunny.grid)
-  assert.equal(initialState().windowOpen, false)
+  assert.equal(initialState().windowOpen, true)
+})
+
+test('室外温度分档联动十扇窗和五台空调，同一档内保留手动状态', () => {
+  const s = initialState()
+  assert.equal(s.outdoorTemp, 24)
+  assert.ok(Object.values(s.windows).every(Boolean))
+  assert.ok(acIds.every(id => acMode(s, id) === 'off'))
+
+  setOutdoorTemperature(s, 17)
+  assert.ok(Object.values(s.windows).every(open => !open))
+  assert.ok(acIds.every(id => acMode(s, id) === 'heat'))
+
+  setOutdoorTemperature(s, 24)
+  assert.ok(Object.values(s.windows).every(Boolean))
+  assert.ok(acIds.every(id => acMode(s, id) === 'off'))
+
+  s.windows.primary = false
+  setAcMode(s, 'study', 'cool')
+  setOutdoorTemperature(s, 25)
+  assert.equal(s.windows.primary, false)
+  assert.equal(acMode(s, 'study'), 'cool')
+
+  setOutdoorTemperature(s, 27)
+  assert.deepEqual(Object.entries(s.windows).filter(([, open]) => open).map(([id]) => id).sort(), [...hotBandWindows].sort())
+  assert.ok(acIds.every(id => acMode(s, id) === 'cool'))
+  assert.equal(s.env.cooling, true)
+})
+
+test('空调制冷、制热均计入设备功率', () => {
+  const s = initialState()
+  const base = energy(s).load
+  setAcMode(s, 'primary', 'cool')
+  setAcMode(s, 'study', 'heat')
+  near(energy(s).load - base, acUnits.primary.power + acUnits.study.power)
 })
 
 test('环境设备与全屋用电和智能模式共享状态', () => {

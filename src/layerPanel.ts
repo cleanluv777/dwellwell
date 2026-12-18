@@ -1,15 +1,16 @@
 import { labels as actionNames } from './life/interaction'
 import { devices, family, layerDefaults, palettes, type Metric, type Options, type Switch } from './layerData'
-import { formatTime, layers, roomWindows, rooms, setWindowState, standardStates, ventilation, weather, windowIds, windowState,
-  type EnvironmentDevice, type Layer, type State, type WindowId } from './simulation'
+import { acIds, acMode, acUnits, formatTime, layers, roomWindows, rooms, setAcMode, setOutdoorTemperature, setWindowState,
+  standardStates, ventilation, weather, windowIds, windowState,
+  type AcId, type AcMode, type EnvironmentDevice, type Layer, type State, type WindowId } from './simulation'
 import type { LayerScene } from './layerScene'
 
 const el = (id:string) => document.getElementById(id)!
 const toggles:Record<Metric,Switch[]> = {
-  temperature:['cooling','cooking'], humidity:['shower','showerOld','vent'], particles:['cooking','hood','purifier'], activity:[],
+  temperature:['cooking'], humidity:['shower','showerOld','vent'], particles:['cooking','hood','purifier'], activity:[],
 }
 const notes = {
-  temperature: '窗边随日照和开窗变化。试着打开客厅空调，对比窗边与沙发区的温差。',
+  temperature: '设置室外温度，观察低温、适宜和高温三档的窗与空调默认联动；也可以单独开关每扇窗和每台空调。',
   humidity: '主卫淋浴与老人浴室淋浴可分别或同时打开，观察相应房间水雾。再开启排风，或打开任意房间的窗户比较室内外空气。',
   particles: '粒子密度表示相对浓度。开启烹饪，再试试油烟机、客厅净化和开窗换气。',
   activity: '颜色越深，停留越集中。标签显示房间累计时长，未停留的房间留空。',
@@ -27,6 +28,17 @@ const toggle = (key:string,label:string) => '<button aria-label="'+label+'" data
 const pill = (key:string,label:string) => '<button type="button" role="switch" aria-label="'+label+'" class="pill-switch" data-switch="'+key+'"><span>'+label+'</span><i aria-hidden="true"></i></button>'
 const windowSwitch = (id:WindowId) => '<button type="button" role="switch" class="pill-switch" data-window="'+id+'" aria-pressed="false"><span>'+roomWindows[id].label+'</span><i aria-hidden="true"></i></button>'
 const windowSet = (layer:Metric) => layer==='particles' ? (['living','kitchen'] as WindowId[]) : windowIds
+const acModeLabel:Record<AcMode,string> = { off:'关闭', cool:'制冷', heat:'制热' }
+const acButtons = (state:State) => '<div class="switch-group ac-group"><h3>空调</h3><div class="ac-rows">'
+  + acIds.map(id => '<div class="ac-row"><span>'+acUnits[id].label+'</span><div class="segmented ac-modes" role="group" aria-label="'+acUnits[id].label+'">'
+    + (['off','cool','heat'] as AcMode[]).map(mode =>
+      '<button type="button" data-ac="'+id+'" data-ac-mode="'+mode+'" aria-pressed="'+String(acMode(state,id)===mode)+'">'+acModeLabel[mode]+'</button>').join('')
+    + '</div></div>').join('') + '</div></div>'
+const outdoorControl = (state:State) => '<div class="switch-group"><div class="section-label"><label for="field-outdoor-temp">室外温度</label><output id="field-outdoor-temp-value">'
+  + state.outdoorTemp.toFixed(0) + ' °C</output></div>'
+  + '<input id="field-outdoor-temp" type="range" min="0" max="40" step="1" value="'+state.outdoorTemp+'">'
+  + '<div class="range-labels"><span>0°C 低温</span><span>18–26°C 适宜</span><span>40°C 高温</span></div>'
+  + '<p class="weather-note">切换温度区间时自动应用该档默认窗与空调；同一区间内可继续手动调整。</p></div>'
 
 function standardLine(state: State) {
   const std = standardStates[state.weather]
@@ -47,6 +59,7 @@ function controls(layer:Metric,o:Options,detailed:boolean,state:State) {
   const activity = layer==='activity'
   const standard = !activity && !detailed
   const env = activity ? '' : detailed ? `
+    ${layer==='temperature'?outdoorControl(state)+acButtons(state):''}
     <div class="switch-group"><h3>设备</h3>
       <div class="switches">${toggles[layer].map(key=>pill(key,devices[key])).join('')}</div></div>
     <div class="switch-group"><h3>窗户</h3>
@@ -144,6 +157,10 @@ export class LayerPanel {
       if (d.window) {
         setWindowState(state, d.window as WindowId)
       }
+      if (d.ac && d.acMode) {
+        setAcMode(state, d.ac as AcId, d.acMode as AcMode)
+        state.preset = null
+      }
       if (d.switch) {
         const key = d.switch as Switch|'motion'|'labels'|'contours'
         if (key === 'motion' || key === 'labels' || key === 'contours') {
@@ -171,6 +188,7 @@ export class LayerPanel {
     this.root.oninput = event => {
       const input = event.target as HTMLInputElement
       if (input.id==='field-time') state.time = input.valueAsNumber
+      if (input.id==='field-outdoor-temp') setOutdoorTemperature(state, input.valueAsNumber)
       if (input.id==='field-opacity') o.opacity = 100-input.valueAsNumber
       refresh()
     }
@@ -297,6 +315,13 @@ export class LayerPanel {
       b.setAttribute('aria-pressed', String(open))
       b.setAttribute('aria-checked', String(open))
     })
+    this.root.querySelectorAll<HTMLButtonElement>('[data-ac]').forEach(b=>{
+      b.setAttribute('aria-pressed', String(acMode(s, b.dataset.ac as AcId) === b.dataset.acMode))
+    })
+    const outdoorValue = document.getElementById('field-outdoor-temp-value')
+    if (outdoorValue) outdoorValue.textContent = s.outdoorTemp.toFixed(0) + ' °C'
+    const outdoorInput = document.getElementById('field-outdoor-temp') as HTMLInputElement | null
+    if (outdoorInput) outdoorInput.valueAsNumber = s.outdoorTemp
     if(activity){
       const h=o.source==='family'?undefined:o.logs?.[o.source]
       el('activity-family').hidden=o.source!=='family'

@@ -1,4 +1,4 @@
-import { alerts, assistancePoints, home, incidents, initialState, layers, modes, presets, rooms, sensorRooms, smartRooms, weather, windowIds, type State } from '../simulation.ts'
+import { acIds, alerts, assistancePoints, home, incidents, initialState, layers, modes, presets, rooms, sensorRooms, smartRooms, weather, windowIds, type State } from '../simulation.ts'
 import { history, outfitNames, type History, type Player, type Sample } from './model.ts'
 import { labels, poolExit, sites } from './interaction.ts'
 import { persistent } from './behavior.ts'
@@ -47,12 +47,15 @@ function validPlayer(p:Player,legacy=false){
     &&validHistory(p.today)
 }
 function validHouse(s:State){
-  const {roomModes,presence,env,bedside,lights,climate,sleepTimers,windows}=s
+  const {roomModes,presence,env,bedside,lights,climate,sleepTimers,windows,ac,outdoorTemp}=s
   if(!record(roomModes)||entries(roomModes).length!==3||
     !entries(roomModes).every(([id,mode])=>key(smartRooms,id)&&key(home,mode)))return false // 三个房间的模式。
   if(!record(env)||!entries(initialState().env).every(([id])=>flag(env[id as keyof State['env']])))return false // 六项环境设备。
   if(!record(windows)||entries(windows).length!==windowIds.length||
     !entries(windows).every(([id,v])=>windowIds.includes(id as typeof windowIds[number])&&flag(v)))return false // 十扇可控窗。
+  if(!finite(outdoorTemp)||!range(outdoorTemp,0,40))return false
+  if(!record(ac)||entries(ac).length!==acIds.length||
+    !entries(ac).every(([id,v])=>acIds.includes(id as typeof acIds[number])&&['off','cool','heat'].includes(v as string)))return false // 五台空调。
   if(!record(presence)||entries(presence).length!==3||
     !entries(presence).every(([id,v])=>key(sensorRooms,id)&&flag(v)))return false // 三个实体传感器。
   if(sleepTimers!==undefined&&(!record(sleepTimers)||!entries(sleepTimers).every(([id,t])=>key(smartRooms,id)&&finite(t as number))))return false
@@ -90,6 +93,8 @@ function fillHouse(h:State){
   if(!Object.hasOwn(h,'windowOpen'))h.windowOpen=defaults.windowOpen
   if(!Object.hasOwn(h,'kitchenWindowOpen'))h.kitchenWindowOpen=defaults.kitchenWindowOpen
   if(!record(h.windows))h.windows={...defaults.windows, living:!!h.windowOpen, kitchen:!!h.kitchenWindowOpen}
+  if(!Object.hasOwn(h,'outdoorTemp'))h.outdoorTemp=defaults.outdoorTemp
+  if(!Object.hasOwn(h,'ac'))h.ac={...defaults.ac}
   if(!Object.hasOwn(h,'assistPoint'))h.assistPoint=defaults.assistPoint
   if(record(h.roomModes)&&h.roomModes.study==='cinema')h.roomModes.study='eco' // 儿童房不再有观影模式。
   delete (h as State & {appliances?:unknown}).appliances // 旧版的独立设备集合已并入 env。

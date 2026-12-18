@@ -1,4 +1,4 @@
-import { activeAlert, alarmAction, energy, rooms, runoff, irrigationRate, waterLevel, settings, sunlight, weather, type State, type Incident } from '../simulation.ts'
+import { acMode, activeAlert, alarmAction, energy, rooms, runoff, irrigationRate, waterLevel, settings, sunlight, weather, type State, type Incident } from '../simulation.ts'
 import { clamp, distance, spawn, type Point } from './navigation.ts'
 import type { Outfit } from './character'
 
@@ -85,9 +85,11 @@ export function advance(p:Player,s:State,minutes:number,action:string,position:P
     for(const r of rooms){
       const d=climate[r.id]??=[0,0,0]
       const heat=r.id==='kitchen'&&devices.cooking,steam=r.id==='bath'&&devices.shower
-      const cool=r.id==='living'&&devices.cooling
+      const ac=acMode(s,r.id as Parameters<typeof acMode>[1])
+      const cool=ac==='cool'
+      const heatAc=ac==='heat'
       const shade=r.id==='living'||r.id==='primary'||r.id==='study'?settings(s,r.id).curtain/100:1
-      const temperature=(heat?5:0)+(cool?p.setpoint-r.environment[0]:0)-1.3*(1-shade)*sunlight(s.time).factor
+      const temperature=(heat?5:0)+(heatAc?3:0)+(cool?p.setpoint-r.environment[0]:0)-1.3*(1-shade)*sunlight(s.time).factor
       const humidity=(steam?25:0)+(heat?10:0)-(r.id==='bath'&&devices.vent?13:0)
       const dust=r.id==='kitchen'?((smoke?50:heat?34:0)*(devices.hood?.24:1)-(devices.hood?6:0)):r.id==='living'&&devices.purifier?-6:0
       // 每种环境量按自身时间常数向平衡值靠拢，关机后逐渐消散。

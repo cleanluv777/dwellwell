@@ -1,6 +1,6 @@
 import type { History } from './life/model'
 import house from './house.json' with { type: 'json' }
-import { windowIds, windowState, type Layer, type State } from './simulation.ts'
+import { acIds, acMode, windowIds, windowState, type Layer, type State } from './simulation.ts'
 
 export type Metric = Exclude<Layer, 'none'>
 export type Room = typeof house.rooms[number]
@@ -97,12 +97,11 @@ export function roomStops(id: string, member: Options['member']) {
 }
 
 export function scenario(s: State, options: Options, sun: number) {
-  const daylight = Math.sin(Math.max(0, Math.min(1, (s.time - 6) / 12)) * Math.PI)
   const rain = s.weather === 'rain'
   const overcast = s.weather === 'overcast'
   const cloudy = s.weather === 'cloudy'
   const outdoor = {
-    temperature: 18 + 10 * daylight - (rain ? 2 : overcast ? 1 : cloudy ? .5 : 0),
+    temperature: s.outdoorTemp ?? 24,
     humidity: rain ? 82 : overcast ? 70 : cloudy ? 62 : 52,
     particles: rain ? 5 : overcast ? 8 : cloudy ? 7 : 6,
   }
@@ -113,7 +112,8 @@ export function scenario(s: State, options: Options, sun: number) {
     smoke: s.incident === 'smoke' && s.alert === 'pending',
     member: options.member, outdoor, windowOpen: s.windowOpen, kitchenWindowOpen: s.kitchenWindowOpen,
     windows: Object.fromEntries(windowIds.map(id => [id, windowState(s, id)])) as Record<(typeof windowIds)[number], boolean>,
-    cooling: s.env.cooling, cooking: s.env.cooking, shower: s.env.shower, showerOld: s.env.showerOld,
+    cooling: s.env.cooling, ac: Object.fromEntries(acIds.map(id => [id, acMode(s, id)])),
+    cooking: s.env.cooking, shower: s.env.shower, showerOld: s.env.showerOld,
     vent: s.env.vent, hood: s.env.hood, purifier: s.env.purifier,
   }
 }
@@ -126,6 +126,7 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
   let base = 0, total = 0
   const kitchen = id === 'kitchen', lounge = id === 'living', bath = id === 'bath', oldbath = id === 'oldbath'
   const cooking = s.cooking || s.smoke
+  const ac = s.ac?.[id] ?? 'off'
   const windowSource = ({
     living: { x: -.60, z: 5.85 }, kitchen: { x: -1.30, z: -5.85 },
     primary: { x: 4.525, z: 5.85 }, study: { x: 6.85, z: -2.10 },
@@ -153,10 +154,9 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
     if (windowSource) sources.push([windowSource.x + (s.time-12)*.15, windowSource.z,
       (id === 'study' ? 1.55 : 3.6)*s.sun - 1.2*Math.min(s.rain,1),1.7,1.13])
     if (kitchen) sources.push([-2.2,-5.2,cooking?6.7:2.5,1.21,1.06])
-    if (lounge && s.cooling) {
-      base -= 1.2
-    }
-    if (lounge && s.cooling) sources.push([-2.3,3.4,-4.1,2.65,1.65])
+    if (ac === 'cool') base -= lounge ? 1.2 : 1.5
+    if (ac === 'heat') base += lounge ? 1.2 : 1.6
+    if (lounge && ac === 'cool') sources.push([-2.3,3.4,-4.1,2.65,1.65])
     if (bath && s.shower) sources.push([5.2,.1,3,1.5,1.5])
     if (oldbath && s.showerOld) sources.push([-4.1,-.7,3,1.5,1.5])
   } else if (layer === 'humidity') {
@@ -172,7 +172,8 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
       base += (s.showerOld?5:0) - (s.vent?11:0)
       sources.push([-4.1,-.7,(s.showerOld?22:11)*(s.vent?.38:1),1.41,1.45])
     }
-    if (lounge && s.cooling) base -= 4
+    if (ac === 'cool') base -= lounge ? 4 : 2.5
+    if (ac === 'heat') base += 2
   } else {
     base = pm
     base += (s.outdoor.particles - base) * vent * 1.35
