@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { layers, rooms, standardSource, sunlight, weather, type State } from './simulation'
-import { activityPlayback, activityRoute, family, layerDefaults, palettes, roomField, scenario,
+import { activityPlayback, activityRoute, family, layerDefaults, palettes, roomField, scenario, temperatureRange,
   type Member, type Metric, type Scenario, type Room } from './layerData'
 
 const floorVertex = `
@@ -81,7 +81,19 @@ function roomSurface(room: Room) {
     samples.needsUpdate = true
     // Shader and CSS legend both interpolate display-space sRGB stops.
     palettes[layer].forEach((c,i)=>uniforms.ramp.value[i].set(c).convertLinearToSRGB())
-    return { value: layer==='activity' ? field.total : sum/(width*height), previous:oldSum/(width*height), peak, field, reference }
+    const value = layer==='activity' ? field.total : sum/(width*height)
+    const previousValue = oldSum/(width*height)
+    const temperature = layer==='temperature' ? temperatureRange(room, current) : undefined
+    if (temperature) {
+      temperature[0] = Math.min(temperature[0], value)
+      temperature[1] = Math.max(temperature[1], value)
+    }
+    const previousTemperature = layer==='temperature' && previous ? temperatureRange(room, previous) : undefined
+    if (previousTemperature) {
+      previousTemperature[0] = Math.min(previousTemperature[0], previousValue)
+      previousTemperature[1] = Math.max(previousTemperature[1], previousValue)
+    }
+    return { value, previous: previousValue, peak, field, reference, temperatureRange: temperature, previousRange: previousTemperature }
   }
   return {room,mesh,uniforms,fill}
 }

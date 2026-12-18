@@ -1,6 +1,7 @@
 import type { History } from './life/model'
 import house from './house.json' with { type: 'json' }
 import { acIds, acMode, rooms, windowIds, windowState, type Layer, type State } from './simulation.ts'
+import { temperatureIdentity, temperatureVariants, type TemperatureVariant } from './thermalAssumptions.ts'
 
 export type Metric = Exclude<Layer, 'none'>
 export type Room = typeof house.rooms[number]
@@ -123,7 +124,7 @@ const openPlan = new Set(['living','dining','kitchen'])
 
 // 客餐厅和厨房之间没有完整隔断，三者共用同一个温度基准；局部热源和
 // 空调只在共享基准上叠加分布差异，避免开放空间被误算成三个独立房间。
-function openPlanTemperature(s: Scenario) {
+function openPlanTemperature(s: Scenario, variant: TemperatureVariant = temperatureIdentity) {
   const bases = ['living','dining','kitchen'].map(id => {
     const room = rooms.find(r => r.id === id)!
     const base = room.environment[0] - (1-s.sun)*1.9 - Math.min(s.rain,1.5)*.72
@@ -131,16 +132,17 @@ function openPlanTemperature(s: Scenario) {
     const vent = id === 'living' ? (s.windowOpen ? (cross ? .5 : .4) : 0)
       : id === 'kitchen' ? (s.kitchenWindowOpen ? (cross ? .46 : .36) : 0)
       : (s.windowOpen || s.kitchenWindowOpen) ? (cross ? .26 : .16) : 0
-    return base + (s.outdoor.temperature - base) * vent
+    return base + (s.outdoor.temperature - base) * vent * variant.vent
   })
   const mode = s.ac as Record<string,string> | undefined
-  const ac = (id: 'living'|'dining') => mode?.[id] === 'cool' ? (id === 'living' ? -1.2 : -1.5)
-    : mode?.[id] === 'heat' ? (id === 'living' ? 1.2 : 1.6) : 0
-  const sun = 3.6 * s.sun - 1.2 * Math.min(s.rain, 1)
-  return bases.reduce((sum, value) => sum + value, 0) / bases.length + ac('living') + ac('dining') + sun * 2 / 3
+  const ac = (id: 'living'|'dining') => (mode?.[id] === 'cool' ? (id === 'living' ? -1.2 : -1.5)
+    : mode?.[id] === 'heat' ? (id === 'living' ? 1.2 : 1.6) : 0) * variant.load
+  const sun = (3.6 * s.sun - 1.2 * Math.min(s.rain, 1)) * variant.solar
+  return bases.reduce((sum, value) => sum + value, 0) / bases.length + variant.base
+    + ac('living') + ac('dining') + sun * 2 / 3
 }
 // Build each room independently. A gaussian never leaks through a neighbouring wall.
-export function roomField(room: Room, layer: Metric, s: Scenario) {
+export function roomField(room: Room, layer: Metric, s: Scenario, variant: TemperatureVariant = temperatureIdentity) {
   const { id, environment: [temp,humidity,pm] } = room
   const sources: Source[] = []
   let base = 0, total = 0
@@ -170,21 +172,22 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
     }
   } else if (layer === 'temperature') {
     if (openPlan.has(id)) {
-      base = openPlanTemperature(s)
+      base = openPlanTemperature(s, variant)
     } else {
       base = temp - (1-s.sun)*1.9 - Math.min(s.rain,1.5)*.72
-      base += (s.outdoor.temperature - base) * vent
+      base += (s.outdoor.temperature - base) * vent * variant.vent
+      base += variant.base
     }
     if (windowSource) sources.push([windowSource.x + (s.time-12)*.15, windowSource.z,
-      ((id === 'study' ? 1.55 : 3.6)*s.sun - 1.2*Math.min(s.rain,1)) * (openPlan.has(id) ? .15 : 1),1.7,1.13])
-    if (kitchen) sources.push([-2.2,-5.2,cooking?4.5:.12,1.21,1.06])
-    if (!openPlan.has(id) && ac === 'cool') base -= lounge ? 1.2 : 1.5
-    if (!openPlan.has(id) && ac === 'heat') base += lounge ? 1.2 : 1.6
-    if (lounge && ac === 'cool') sources.push([-2.3,3.4,-4.1,2.65,1.65])
-    if (id === 'dining' && ac === 'cool') sources.push([-.6,-3.05,-2.4,1.5,1.1])
-    if (id === 'dining' && ac === 'heat') sources.push([-.6,-3.05,2.4,1.5,1.1])
-    if (bath && s.shower) sources.push([5.2,.1,3,1.5,1.5])
-    if (oldbath && s.showerOld) sources.push([-4.1,-.7,3,1.5,1.5])
+      ((id === 'study' ? 1.55 : 3.6)*s.sun - 1.2*Math.min(s.rain,1)) * (openPlan.has(id) ? .15 : 1) * variant.solar,1.7,1.13])
+    if (kitchen) sources.push([-2.2,-5.2,(cooking?4.5:.12) * variant.load,1.21,1.06])
+    if (!openPlan.has(id) && ac === 'cool') base -= (lounge ? 1.2 : 1.5) * variant.load
+    if (!openPlan.has(id) && ac === 'heat') base += (lounge ? 1.2 : 1.6) * variant.load
+    if (lounge && ac === 'cool') sources.push([-2.3,3.4,-4.1 * variant.load,2.65,1.65])
+    if (id === 'dining' && ac === 'cool') sources.push([-.6,-3.05,-2.4 * variant.load,1.5,1.1])
+    if (id === 'dining' && ac === 'heat') sources.push([-.6,-3.05,2.4 * variant.load,1.5,1.1])
+    if (bath && s.shower) sources.push([5.2,.1,3 * variant.load,1.5,1.5])
+    if (oldbath && s.showerOld) sources.push([-4.1,-.7,3 * variant.load,1.5,1.5])
   } else if (layer === 'humidity') {
     base = humidity + (1-s.sun)*3 + Math.min(s.rain,2)*4.5
     base += (s.outdoor.humidity - base) * vent
@@ -222,4 +225,23 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
     return Math.max(0, layer === 'humidity' ? Math.min(100,value) : value)
   }
   return { sample, total }
+}
+
+// A label-range estimate for the 2D temperature layer.  It samples the model on
+// a small grid for each conservative parameter variant; it is deliberately a
+// sensitivity band, not a statistical confidence interval.  The current field
+// mean is merged into the result by the renderer so the label never excludes
+// the value shown by the field.
+export function temperatureRange(room: Room, s: Scenario): [number, number] {
+  const [x0, z0, x1, z1] = room.bounds
+  let low = Infinity, high = -Infinity
+  for (const variant of [...temperatureVariants, temperatureIdentity]) {
+    const field = roomField(room, 'temperature', s, variant)
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      const value = field.sample(x0 + (x1 - x0) * (.25 + i * .25), z0 + (z1 - z0) * (.25 + j * .25))
+      low = Math.min(low, value)
+      high = Math.max(high, value)
+    }
+  }
+  return [low, high]
 }

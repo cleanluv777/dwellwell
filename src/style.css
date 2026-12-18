@@ -459,6 +459,10 @@ body.clean .viewport { height: 100%; border: 0; border-radius: 0; }
 .room-tag.reading strong { color:white; font-size:13px; font-variant-numeric:tabular-nums; }
 .room-tag.reading:is(:hover,.focused) { outline:2px solid white; background:#142d24; z-index:1; }
 .room-tag.reading.alert { background:#9b322b; }
+.room-tag.reading[data-comfort="comfortable"] { border-color:#9fe3b5; }
+.room-tag.reading[data-comfort="edge"] { border-color:#f0c36b; }
+.room-tag.reading[data-comfort="cold"] { border-color:#8bb8e8; }
+.room-tag.reading[data-comfort="hot"] { border-color:#ff9f83; }
 .viewport:has(.legend:not([hidden])) .view-hint { display:none; }
 .viewport:has(.legend:not([hidden])) .view-tools { bottom:53px; z-index:1; }
 .legend { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; align-items:center; bottom:9px; left:12px; right:auto; min-width:211px; padding:6px 10px; pointer-events:none; }

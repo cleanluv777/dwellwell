@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initialState, rooms, sunlight, weather } from '../src/simulation.ts'
-import { activityPlayback, activityRoute, layerDefaults, scenario, roomField, roomStops, family } from '../src/layerData.ts'
+import { activityPlayback, activityRoute, layerDefaults, scenario, roomField, roomStops, family, temperatureRange } from '../src/layerData.ts'
+import { comfortStatus } from '../src/thermalAssumptions.ts'
 
 function sample(id, layer, opts = {}, overrides = {}) {
   const { member = 'all', ...env } = opts
@@ -92,6 +93,19 @@ test('餐厅空调的制冷优先落在餐厅北段', () => {
   s.ac.dining = 'cool'
   const at = (z) => sample('dining','temperature',{},s)(-.6,z)
   assert.ok(at(-3.0) < at(.2))
+})
+
+test('温度范围来自参数敏感性，并区分为舒适/临界/偏冷/偏热', () => {
+  const state = initialState()
+  const settings = scenario(state, { ...layerDefaults(), member: 'all' },
+    sunlight(state.time).factor * weather[state.weather].factor)
+  const room = rooms.find(room => room.id === 'living')
+  const [low, high] = temperatureRange(room, settings)
+  assert.ok(Number.isFinite(low) && Number.isFinite(high) && low < high)
+  assert.equal(comfortStatus([18, 26]), 'comfortable')
+  assert.equal(comfortStatus([17, 25]), 'edge')
+  assert.equal(comfortStatus([15, 17]), 'cold')
+  assert.equal(comfortStatus([27, 29]), 'hot')
 })
 
 test('客餐厅和厨房共享开放空间温度基准，餐厅空调会降低客厅温度', () => {

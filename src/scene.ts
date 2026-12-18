@@ -16,6 +16,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { LayerScene } from './layerScene'
 import { installCompat } from './compat'
 import { type Room } from './layerData'
+import { comfortLabels, comfortStatus, formatTemperatureRange } from './thermalAssumptions'
 import { WallConsole, PoolWatch } from './securityScene'
 import { Resident } from './resident'
 import { CinemaScreen, Rain, Smoke, waterNormals } from './effects'
@@ -677,16 +678,33 @@ export class HouseScene {
     tag.classList.toggle('focused',room.id===o.focus && layer!=='none')
     if (layer==='none') {
       tag.textContent = room.name
+      tag.removeAttribute('data-comfort')
+      tag.removeAttribute('title')
+      tag.removeAttribute('aria-label')
       return
     }
     const reading = this.analysis.readings.get(room.id)!
     const decimals = layer==='temperature'?1:0
     const unit = { temperature:'°',humidity:'%',particles:'',activity:'秒' }[layer]
     const format = (v:number) => v.toFixed(decimals)+unit
-    tag.innerHTML = '<span>'+room.name+'</span><strong>'+format(reading.value)+'</strong>'
+    const range = layer==='temperature' ? reading.temperatureRange : undefined
+    const previousRange = layer==='temperature' ? reading.previousRange : undefined
+    const formatValue = range ? formatTemperatureRange(range, unit) : format(reading.value)
+    const formatPrevious = previousRange ? formatTemperatureRange(previousRange, unit) : format(reading.previous)
+    if (range) {
+      const status = comfortStatus(range)
+      tag.dataset.comfort = status
+      tag.title = room.name + ' · 约 ' + formatValue + ' · ' + comfortLabels[status] + '（18–26°C 控制带）'
+      tag.setAttribute('aria-label', room.name + ' ' + formatValue + ' ' + comfortLabels[status])
+    } else {
+      tag.removeAttribute('data-comfort')
+      tag.removeAttribute('title')
+      tag.removeAttribute('aria-label')
+    }
+    tag.innerHTML = '<span>'+room.name+'</span><strong>'+formatValue+'</strong>'
     if (o.comparing) {
-      tag.dataset.baseline = format(reading.previous)
-      tag.dataset.current = format(reading.value)
+      tag.dataset.baseline = formatPrevious
+      tag.dataset.current = formatValue
     }
   }
 

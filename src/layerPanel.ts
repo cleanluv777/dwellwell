@@ -3,6 +3,7 @@ import { devices, family, layerDefaults, palettes, type Metric, type Options, ty
 import { acIds, acMode, acUnits, formatTime, layers, roomWindows, rooms, setAcMode, setOutdoorTemperature, setWindowState,
   standardStates, ventilation, weather, windowIds, windowState,
   type AcId, type AcMode, type EnvironmentDevice, type Layer, type State, type WindowId } from './simulation'
+import { comfortLabels, comfortStatus, formatTemperatureRange, temperatureRangeNote } from './thermalAssumptions'
 import type { LayerScene } from './layerScene'
 
 const el = (id:string) => document.getElementById(id)!
@@ -10,7 +11,7 @@ const toggles:Record<Metric,Switch[]> = {
   temperature:['cooking'], humidity:['shower','showerOld','vent'], particles:['cooking','hood','purifier'], activity:[],
 }
 const notes = {
-  temperature: '设置室外温度，观察低温、适宜和高温三档的窗与空调默认联动；也可以单独开关每扇窗和每台空调。',
+  temperature: '设置室外温度，观察低温、适宜和高温三档的窗与空调默认联动；也可以单独开关每扇窗和每台空调。数值为参数灵敏度范围，用于粗略舒适判断，不是统计置信区间；边框颜色表示舒适、临界、偏冷、偏热。',
   humidity: '主卫淋浴与老人浴室淋浴可分别或同时打开，观察相应房间水雾。再开启排风，或打开任意房间的窗户比较室内外空气。',
   particles: '粒子密度表示相对浓度。开启烹饪，再试试油烟机、客厅净化和开窗换气。',
   activity: '颜色越深，停留越集中。标签显示房间累计时长，未停留的房间留空。',
@@ -90,7 +91,9 @@ function controls(layer:Metric,o:Options,detailed:boolean,state:State) {
     </div>` : ''
   const method = activity
     ? '热点按同一房间内的模拟停留秒数加权，距离越远，权重越低。局部色标上限为 180 秒。房间时长按所选成员的停留记录累加，占比按所选成员在全屋的总时长计算。'
-    : '各房间用示例值和局部高斯分布估计。客厅、餐厅和厨房之间没有完整隔断，温度层按一个开放空间共享基准，烹饪、窗边日照和空调只在共享基准上形成局部梯度。标签取区域采样均值，色标两端封顶。任一房间开窗都会把室外空气混入该房间；客厅与厨房同时开窗时还会形成双窗对流。等值线间距 '
+    : '各房间用示例值和局部高斯分布估计。客厅、餐厅和厨房之间没有完整隔断，温度层按一个开放空间共享基准，烹饪、窗边日照和空调只在共享基准上形成局部梯度。'
+      + (layer === 'temperature' ? temperatureRangeNote : '')
+      + '标签取区域采样均值，色标两端封顶。任一房间开窗都会把室外空气混入该房间；客厅与厨房同时开窗时还会形成双窗对流。等值线间距 '
       + ({temperature:'1 °C',humidity:'5 个百分点',particles:'6 µg/m³'}[layer]) + '。' + standardMethod()
   return `
     <div class="field-heading"><span><svg viewBox="0 0 24 24" aria-hidden="true">${icons[layer]}</svg></span>
@@ -369,7 +372,11 @@ export class LayerPanel {
     for (const [i,room] of rooms.entries()) {
       const d = data.get(room.id)!
       const row = this.root.querySelector<HTMLElement>('[data-zone="'+room.id+'"]')!
-      row.querySelector('b')!.textContent = (o.comparing ? d.previous.toFixed(precision)+' → ':'')+d.value.toFixed(precision)+' '+unit
+      const range = layer==='temperature' ? d.temperatureRange : undefined
+      const previousRange = layer==='temperature' ? d.previousRange : undefined
+      const numberText = range ? formatTemperatureRange(range, '') : d.value.toFixed(precision)
+      const previousText = previousRange ? formatTemperatureRange(previousRange, '') : d.previous.toFixed(precision)
+      row.querySelector('b')!.textContent = (o.comparing ? previousText+' → ':'')+numberText+' '+unit
       if (activity) row.style.order = String(-d.value)
       const bar = row.querySelector('i')!
       bar.style.setProperty('--width',Math.min(100,100*Math.max(0,d.value-min)/Math.max(1,(activity?top:max)-min))+'%')
@@ -380,7 +387,9 @@ export class LayerPanel {
         el('field-detail').innerHTML = '<b>'+room.name+' · '+d.value.toFixed(0)+' 秒</b><span>占'+who+'总时长 '+share+'%</span>'
         continue
       }
-      const text = '均值 '+d.value.toFixed(precision)+' · 峰值 '+d.peak.toFixed(precision)+' '+unit
+      const text = range
+        ? '范围 '+formatTemperatureRange(range)+' · '+comfortLabels[comfortStatus(range)]+' · 均值 '+d.value.toFixed(precision)+' · 峰值 '+d.peak.toFixed(precision)+' '+unit
+        : '均值 '+d.value.toFixed(precision)+' · 峰值 '+d.peak.toFixed(precision)+' '+unit
       const series = this.history.length > 1 ? this.history.map((v,j)=> (3+194*j/(this.history.length-1))+','+(31-28*Math.min(1,v[i]/48))).join(' ') : ''
       el('field-detail').innerHTML = '<b>'+room.name+'</b>　'+text+
         (this.history.length>1?'<svg viewBox="0 0 200 34" aria-label="最近各次调整的房间均值"><polyline points="'+series+'" fill="none" stroke="currentColor" stroke-width="2"/></svg>最近 '+this.history.length+' 次模拟读数':'')
