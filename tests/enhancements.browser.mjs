@@ -509,3 +509,35 @@ test('老人求助自动隐藏屋顶，两个老人卫求助点已移到东墙',
   await page.waitForFunction(() => window.readEnhancements().state.assistPoint === 'room3')
   assert.equal(await page.locator('#view-title').innerText(), '老人房2卫视点')
 })
+
+test('五个呼叫器各自定位，待处理与处理中都不能改写报警来源', async () => {
+  await open()
+  await page.click('[data-mode="safety"]')
+  const points = {
+    oldbath: 'OldBathCallStation', room1: 'Room1BedsideControl', room2: 'Room2ElderCall',
+    room3: 'Room3ElderCall', room4: 'CallButton',
+  }
+  for (const [id, node] of Object.entries(points)) {
+    const button = page.locator('[data-assist="' + id + '"]')
+    const label = await button.textContent()
+    await button.click()
+    assert.equal(await page.locator('#alert-state').textContent(), '正常')
+    await page.click('#trigger-alert')
+    for (const status of ['报警待处理', '处理中']) {
+      assert.equal(await page.locator('#alert-state').textContent(), status)
+      assert.equal(await page.locator('[data-assist]:disabled').count(), 4)
+      await page.evaluate(() => {
+        // 绕过 disabled 派发冒泡事件，验证处理函数也保护来源。
+        document.querySelector('[data-assist]:disabled').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      })
+      assert.equal(await page.locator('#device-detail h2').textContent(), label + '紧急呼叫器')
+      assert.equal(await page.locator('#badge-name').textContent(), label + '紧急呼叫器')
+      assert.deepEqual(await page.evaluate(() => {
+        const {scene, state} = window.readEnhancements()
+        return [state.assistPoint, scene.outlined.name, scene.roomMaps.get(state.assistPoint).visible]
+      }), [id, node, true])
+      await page.click(status === '报警待处理' ? '#confirm-alert' : '#clear-alert')
+    }
+    assert.equal(await page.locator('[data-assist]:disabled').count(), 0)
+  }
+})

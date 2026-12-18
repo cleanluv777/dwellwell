@@ -242,3 +242,33 @@ test('1.4 新增住宅字段在旧档中按默认值迁移，残缺或异常值�
   assert.throws(()=>restore({player:p,house:{...s,presence:{living:true}}})) // 三个实体传感器必须齐备。
   assert.throws(()=>restore({player:p,house:{...s,presenceAuto:'yes'}}))
 })
+
+test('旧户型泳池存档迁到新台阶，保留进度与衣物并能上岸',()=>{
+  const house=initialState()
+  delete house.assistPoint
+  delete house.windows
+  delete house.env.showerOld
+  house.presence={living:true,primary:false,study:false}
+  for(const [x,z] of [[-7.71,7.78],[-4,7.1],[-7.72,8.45]]){
+    const player={...fresh(),x,z,swimming:true,day:12,outfit:'Swimwear',beforePool:'Night'}
+    const raw={player,house:structuredClone(house)}
+    const {player:p,house:s}=restore(raw)
+    eq([p.x,p.z,p.swimming,p.day,p.outfit,p.beforePool],[poolExit.x,poolExit.z,true,12,'Swimwear','Night'])
+    eq([raw.player.x,raw.player.z],[x,z])
+    const b=new Behavior(()=>{})
+    b.start(p,poolExit,'ExitPool',hit)
+    for(let i=0;i<180&&b.job;i++)b.tick(p,s,1/30,hit)
+    eq([p.swimming,p.outfit,p.day],[false,'Night',12])
+    assert.throws(()=>restore({player,house:initialState()})) // 新档不接受旧坐标。
+  }
+  for(const [x,z] of [[-7.7,7.2],[-4,8.6],[0,0],[NaN,7.5]]){
+    assert.throws(()=>restore({player:{...fresh(),x,z,swimming:true},house:structuredClone(house)}))
+  }
+})
+
+test('生活模式的床头呼叫不沿用上次安全演示的地点',()=>{
+  const {s,p}=setup()
+  s.assistPoint='oldbath'
+  incident(s,p,'assistance')
+  eq([s.incident,s.assistPoint,s.alert],['assistance','room4','pending'])
+})

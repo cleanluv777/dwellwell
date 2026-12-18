@@ -85,7 +85,7 @@ export class Life {
           if(raw!==undefined){
             this.original=structuredClone(raw) // 备份与正在使用的对象脱钩，原档保持进入时逐字段一致。
             const data=restore(raw)
-            const keep=activeAlert(s)?{incident:s.incident,alert:s.alert}:{}
+            const keep=activeAlert(s)?{incident:s.incident,alert:s.alert,assistPoint:s.assistPoint}:{}
             Object.assign(s,data.house,keep) // 已有未解除事件优先。
             this.p=data.player
             this.original=undefined

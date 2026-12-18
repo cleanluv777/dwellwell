@@ -1,4 +1,4 @@
-import { activeAlert, energy, formatTime, incidents, rooms, weather, type State } from '../simulation.ts'
+import { activeAlert, energy, formatTime, currentIncident, rooms, weather, type State } from '../simulation.ts'
 import { environment, space, type Player } from './model.ts'
 import { labels } from './interaction.ts'
 import type { Point } from './navigation.ts'
@@ -72,7 +72,10 @@ export class Hud {
     row('prompt',prompt|| (nav==='locked'?'WASD  自由探索':nav==='fallback'||nav==='touch'?'按住拖动调整视角':'点击画面锁定鼠标'))
     el('prompt').hidden=!!this.menu.length||(!prompt&&nav==='locked')
     el('alert').hidden=!activeAlert(s)
-    row('alert',incidents[s.incident].label+' · '+(s.alert==='pending'?incidents[s.incident].action:incidents[s.incident].finish)+'　F')
+    if(activeAlert(s)){
+      const event=currentIncident(s)
+      row('alert',event.label+' · '+(s.alert==='pending'?event.action:event.finish)+'　F')
+    }
     if(performance.now()>this.until)el('message').hidden=true // 提示到期后隐藏。
   }
 }

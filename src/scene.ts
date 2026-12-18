@@ -20,7 +20,7 @@ import { Resident } from './resident'
 import { CinemaScreen, Rain, Smoke, waterNormals } from './effects'
 import { SkyDome, skyPalettes } from './sky'
 import { applyGroundTexture, applyModelTextures, groundGeometry, loadSurfaceTextures, type SurfaceLibrary } from './materials'
-import { assistance, devices, home, incidents, initialState, lightingAt, sensorLightingAt, sensorRooms, waterLevel, layers, energy, activeAlert, rooms, smartRooms, windowState, type SensorRoom, type WindowId,
+import { callPoints, currentIncident, devices, home, initialState, lightingAt, sensorLightingAt, sensorRooms, waterLevel, layers, energy, activeAlert, rooms, smartRooms, windowState, type SensorRoom, type WindowId,
   sunlight, tankCapacity, weather, type SmartRoom, type State } from './simulation'
 
 type Point = [number, number, number]
@@ -617,7 +617,7 @@ export class HouseScene {
       const target = this.deck.get(name)
       if (target) target.visible = !state.cutaway
     }
-    const event = state.incident === 'assistance' ? assistance(state) : incidents[state.incident]
+    const event = currentIncident(state)
     const running = activeAlert(state)
     this.alarmLight.visible = running
     this.alarmLight.position.set(...event.position)
@@ -705,7 +705,7 @@ export class HouseScene {
     this.halo.clear()
     this.outlined = node
     this.badge.hidden = !node
-    this.badge.classList.toggle('callout', this.state.selected === 'call')
+    this.badge.classList.toggle('callout', callPoints.has(this.state.selected ?? ''))
     if (!node) return
     node.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return
@@ -735,7 +735,7 @@ export class HouseScene {
     if (!this.badge.hidden) {
       // Keep the callout clear of the resident's face and the hand reaching the button.
       const anchor = (p.x + 1) * w / 2
-      const callout = this.state.selected === 'call'
+      const callout = callPoints.has(this.state.selected ?? '')
       const x = THREE.MathUtils.clamp(anchor + (callout ? 76 : 0), 95, w - 95)
       if (callout) this.badge.style.setProperty('--pointer', THREE.MathUtils.clamp(anchor - x, -66, 66) + 'px')
       const y = THREE.MathUtils.clamp((1 - p.y) * h / 2 - 12, 96, h - 90)
@@ -747,6 +747,11 @@ export class HouseScene {
     const device = devices.find(d => d.id === this.state.selected)
     if (!device || !this.outlined) return false
     const target = this.bounds.setFromObject(this.outlined).getCenter(new THREE.Vector3())
+    const point = callPoints.get(device.id)
+    if (point && point !== 'room4') {
+      this.go(point)
+      return true
+    }
     if (device.id === 'call') target.add(new THREE.Vector3(.39, .12, 0))
     // Approach wall-mounted devices from the interior and roof panels from above.
     const offsets: Record<string, Point> = {
@@ -1198,7 +1203,7 @@ export class HouseScene {
     this.waterNormalMap.offset.set(seconds * .015 % 1, seconds * .012 % 1)
     const { alert, incident } = this.state
     this.smoke.render(seconds, step, incident === 'smoke' && alert === 'pending')
-    this.resident?.updatePose(incident === 'assistance' && alert === 'pending', step, seconds)
+    this.resident?.updatePose(incident === 'assistance' && this.state.assistPoint === 'room4' && alert === 'pending', step, seconds)
     if (this.alarmLight.visible) this.alarmLight.intensity = (incident === 'assistance' ? .22 : 1) * (14 + 6 * Math.sin(seconds * 8))
     const closing = this.state.garageClosed
     this.garageClose = THREE.MathUtils.lerp(this.garageClose, closing ? 1 : 0, this.state.paused ? (this.life?.active?0:1) : 1 - Math.exp(-step * 4))
@@ -1306,12 +1311,11 @@ export class HouseScene {
     const width = this.host.clientWidth
     const height = this.host.clientHeight
     const occupied: [number, number, number][] = []
+    const incidentRoom = activeAlert(this.state) ? currentIncident(this.state).room : null
     for (const [id, tag] of this.tags) {
       const activity = this.state.layer === 'activity'
       const empty = activity && !this.analysis.readings.get(id)?.value && o.focus !== id
-      const incidentRoom = this.state.incident === 'assistance'
-        ? assistance(this.state).room : incidents[this.state.incident].room
-      if (!show || (empty && !(activeAlert(this.state) && incidentRoom === id))) {
+      if (!show || (empty && incidentRoom !== id)) {
         tag.hidden = true
         continue
       }
@@ -1319,10 +1323,7 @@ export class HouseScene {
       this.labelClip.copy(anchor ?? this.positions.get(id)!).project(this.activeCamera)
       const { x, y, z } = this.labelClip
       tag.hidden = z > 1 || Math.abs(x) > .94 || Math.abs(y) > .86
-      const active = id === (this.state.incident === 'assistance'
-        ? assistance(this.state).room : incidents[this.state.incident].room)
-        && ['pending', 'confirmed'].includes(this.state.alert)
-      tag.classList.toggle('alert', active)
+      tag.classList.toggle('alert', id === incidentRoom)
       if (tag.hidden) continue
       let left = (x * .5 + .5) * width
       let top = (.5 - y * .5) * height

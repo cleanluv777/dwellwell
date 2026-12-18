@@ -1,4 +1,4 @@
-import { activeAlert, alarmAction, applyPreset, energy, incidents, setRoomMode, settings, type SmartRoom, type State } from '../simulation.ts'
+import { activeAlert, alarmAction, applyPreset, energy, currentIncident, setRoomMode, settings, type SmartRoom, type State } from '../simulation.ts'
 import { labels, poolExit, sites, type Site } from './interaction.ts'
 import { angle, clamp, distance, mix, poolBlocked, route, swimRoute, type Blocked, type Point } from './navigation.ts'
 import { advance, incident, type Player } from './model.ts'
@@ -142,7 +142,7 @@ export class Behavior {
     if(!activeAlert(s))this.notified=false
     if(s.alert==='pending'&&!this.notified){
       this.notified=true;this.reaction=1
-      this.toast(incidents[s.incident].steps[0])
+      this.toast(currentIncident(s).steps[0])
       if(j?.action==='Cook'||j?.bed)this.stop(p,s)
     }
     this.reaction=clamp(this.reaction-dt,0,1)

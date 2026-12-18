@@ -3,7 +3,7 @@ import { settings as roomSettings } from './simulation'
 import { LayerPanel } from './layerPanel'
 import { devices as environmentDevices } from './layerData'
 import { HouseScene, views } from './scene'
-import { alerts, assistance, assistancePoints, devices, formatTime, home, incidents, initialState, irrigationRate, layers, modes, power, rooms, runoff,
+import { alerts, assistancePoints, callPoints, currentIncident, devices, formatTime, home, incidents, initialState, irrigationRate, layers, modes, power, rooms, runoff,
   energy, applyPreset, presets, setRoomMode, alarmAction, activeAlert, lightingAt, ratedPower, collectionArea, collectionEfficiency, sunlight, type Preset,
   sensorIncidents, sensorRooms, setWindowState, settleSleepTimers, smartRooms, tankCapacity, ventilation, weather, type EnvironmentDevice, type HomeMode, type Incident, type Layer, type Mode, type SensorRoom,
   type SmartRoom, type Weather } from './simulation'
@@ -29,7 +29,7 @@ const viewInstructions = {
 }
 const layerOptions = Object.entries(layers).map(([key, layer]) => '<option value="' + key + '">' + layer.name + '</option>').join('')
 const state = initialState()
-const eventInfo = () => state.incident === 'assistance' ? assistance(state) : incidents[state.incident]
+const eventInfo = () => currentIncident(state)
 const menuViewIds = ['overview','exterior','plan','section','living','primary','study','room4','kitchen','garage']
 let currentView = 'overview'
 let scene: HouseScene
@@ -107,7 +107,7 @@ const controls = {
       <section class="panel-section">
         <div class="section-label"><h2>${event.name}</h2><strong id="alert-state" class="state-tag" aria-live="polite"></strong></div>
         <p>用下方按钮模拟事件，完成处置后可切换其他事件。</p>
-        <p class="weather-note">也可以直接点击老人房1床头呼叫器触发求助，或切换五个求助点查看其他房间。</p>
+        <p class="weather-note">点击画面中的呼叫器也能触发求助。解除报警后可切换求助点。</p>
         <button id="trigger-alert" type="button" class="primary-button">${event.trigger}</button>
         <div class="action-row">
           <button id="confirm-alert" type="button">${event.action}</button>
@@ -329,8 +329,7 @@ function showDevice() {
   const living = home[state.roomModes.living]
   const result = energy(state)
   const statuses: Record<string, string> = {
-    call: incident === state.incident ? alerts[state.alert] : '正常',
-    alarm: state.incident === 'assistance' && ['pending', 'confirmed'].includes(state.alert) ? '报警中' : '待机',
+    alarm: eventInfo().lamp === 'alarm' && activeAlert(state) ? '报警中' : '待机',
     window: (state.windowOpen ? '已开启' : '已关闭') + ' · ' + formatTime(state.time) + ' · ' + weather[state.weather].label,
     curtain: living.curtain + '% 开度',
     lamp: living.brightness + '% 亮度',
@@ -338,7 +337,7 @@ function showDevice() {
     inverter: result.solar.toFixed(2) + ' kW', meter: result.load.toFixed(2) + ' kW',
     tank: Math.round(scene.waterStored()) + ' L',
   }
-  if (incident) statuses[device.id] = incident === state.incident ? alerts[state.alert] : '正常'
+  if (incident) statuses[device.id] = device.id === eventInfo().sensor ? alerts[state.alert] : '正常'
   if (device.id === 'garage' && !(state.incident === 'garage' && activeAlert(state))) statuses.garage = state.garageClosed ? '已关闭' : '开启'
   element('simulate').hidden = !incident || activeAlert(state) || (state.mode === 'safety' && incident === state.incident)
   if (incident) readout('simulate', incidents[incident].trigger)
@@ -479,6 +478,9 @@ function sync() {
     panel.querySelectorAll<HTMLButtonElement>('[data-incident]').forEach(button => {
       button.disabled = activeAlert(state) && state.incident !== button.dataset.incident
     })
+    panel.querySelectorAll<HTMLButtonElement>('[data-assist]').forEach(button => {
+      button.disabled = activeAlert(state) && state.assistPoint !== button.dataset.assist
+    })
     readout('alert-state', alerts[state.alert])
     element('alert-state').dataset.status = state.alert
     element<HTMLButtonElement>('trigger-alert').disabled = state.alert === 'pending' || state.alert === 'confirmed'
@@ -597,9 +599,10 @@ function pickDevice(id: string | null) {
     state.selected = 'window'
     return toggleWindow('living')
   }
-  if (id === 'call' && state.mode === 'safety') {
+  const point = id && callPoints.get(id)
+  if (point && state.mode === 'safety') {
     if (activeAlert(state)) return
-    state.assistPoint = 'room4'
+    state.assistPoint = point
     selectIncident('assistance')
     return triggerAlert()
   }
@@ -610,7 +613,7 @@ function pickDevice(id: string | null) {
 function focusSelected() {
   if (!state.selected) return
   state.layer = 'none'
-  state.cutaway = ['call', 'alarm', 'smoke', 'meter', 'inverter'].includes(state.selected)
+  state.cutaway = callPoints.has(state.selected) || ['alarm', 'smoke', 'meter', 'inverter'].includes(state.selected)
   scene.apply(state)
   if (scene.focusDevice()) currentView = 'device'
   sync()
@@ -838,6 +841,8 @@ function events() {
   element('simulate').onclick = () => {
     const event = state.selected && sensorIncidents[state.selected]
     if (!event || activeAlert(state)) return
+    const point = state.selected && callPoints.get(state.selected)
+    if (point) state.assistPoint = point
     selectIncident(event)
     triggerAlert()
   }
@@ -940,6 +945,8 @@ function events() {
     if (button.dataset.layer) return setLayer(button.dataset.layer as Layer)
     if (button.dataset.incident) return selectIncident(button.dataset.incident as Incident)
     if (button.dataset.assist) {
+      if (activeAlert(state)) return
+      if (state.assistPoint !== button.dataset.assist) state.alert = 'ready'
       state.assistPoint = button.dataset.assist as typeof state.assistPoint
       if (state.incident === 'assistance') {
         renderPanel()
