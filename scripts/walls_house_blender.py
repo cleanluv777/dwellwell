@@ -1480,6 +1480,15 @@ blob("Room1 call button", (-6.865, 1.44, 2.45), (.032, .032, .032), "sos", call1
 box("Room1 call cord", (-6.865, .94, 2.45), (.012, .82, .012), "sos", call1)
 box("Room1 call pull", (-6.865, .48, 2.45), (.040, .10, .040), "sos", call1, bevel=.020)
 
+# The elder bed has a nightstand and call station on both sides.  Room 1
+# already has the north-side station; the south-side station is added here.
+call1s = group("Room1BedsideControlSouth", room1e)
+box("Room1 call plate south", (-6.895, 1.42, 4.75), (.035, .16, .12), "white", call1s, bevel=.018)
+box("Room1 call sign south", (-6.885, 1.56, 4.75), (.016, .040, .20), "orange", call1s, bevel=.007)
+blob("Room1 call button south", (-6.865, 1.44, 4.75), (.032, .032, .032), "sos", call1s, 2)
+box("Room1 call cord south", (-6.865, .94, 4.75), (.012, .82, .012), "sos", call1s)
+box("Room1 call pull south", (-6.865, .48, 4.75), (.040, .10, .040), "sos", call1s, bevel=.020)
+
 # Room 4 = 老人房1 (north-facing window, desk in the north-west corner,
 # wardrobe in the north-east corner).
 room4e = group("Room4ElderFurniture", interior)
@@ -1502,6 +1511,14 @@ box("Room4 elder call sign", (-6.885, 1.56, -2.67), (.016, .040, .20), "orange",
 blob("Room4 elder call button", (-6.865, 1.44, -2.67), (.032, .032, .032), "sos", call4e, 2)
 box("Room4 elder call cord", (-6.865, .94, -2.67), (.012, .82, .012), "sos", call4e)
 box("Room4 elder call pull", (-6.865, .48, -2.67), (.040, .10, .040), "sos", call4e, bevel=.020)
+
+# The other side of the same bed (north nightstand).
+call4n = group("Room4BedsideControlNorth", room4e)
+box("Room4 elder call panel north", (-6.895, 1.42, -5.13), (.035, .16, .12), "white", call4n, bevel=.018)
+box("Room4 elder call sign north", (-6.885, 1.56, -5.13), (.016, .040, .20), "orange", call4n, bevel=.007)
+blob("Room4 elder call button north", (-6.865, 1.44, -5.13), (.032, .032, .032), "sos", call4n, 2)
+box("Room4 elder call cord north", (-6.865, .94, -5.13), (.012, .82, .012), "sos", call4n)
+box("Room4 elder call pull north", (-6.865, .48, -5.13), (.040, .10, .040), "sos", call4n, bevel=.020)
 
 # Room 6: L-shaped 800库 storage.  Adjustable-height, open-grid metal shelving
 # runs along the north and east walls, leaving the bottom bay open for the
@@ -1795,10 +1812,11 @@ box("PrimaryProjectorScreenCase", (2.18, 2.58, 4.34), (.14, .12, 2.40), "white",
 box("PrimaryScreen", (2.255, 1.86, 4.34), (.012, 1.30, 2.24), "screen", proj_screen, bevel=.008)
 box("PrimaryProjectorScreenBottom", (2.255, 1.21, 4.34), (.030, .035, 2.24), "white", proj_screen, bevel=.010)
 projector11 = group("PrimaryProjector", room11)
-box("PrimaryProjectorBody", (6.72, 2.45, 5.56), (.30, .20, .34), "white", projector11, bevel=.035)
-box("PrimaryProjectorLens", (6.555, 2.45, 5.56), (.035, .11, .11), "ink", projector11, bevel=.020)
-box("PrimaryProjectorMount", (6.875, 2.55, 5.56), (.06, .09, .24), "metal", projector11, bevel=.012)
-box("PrimaryProjectorVent", (6.72, 2.36, 5.56), (.16, .022, .20), "trim", projector11, bevel=.006)
+# Centred on the east wall, directly opposite the west-wall projection screen.
+box("PrimaryProjectorBody", (6.72, 2.45, 4.34), (.30, .20, .34), "white", projector11, bevel=.035)
+box("PrimaryProjectorLens", (6.555, 2.45, 4.34), (.035, .11, .11), "ink", projector11, bevel=.020)
+box("PrimaryProjectorMount", (6.875, 2.55, 4.34), (.06, .09, .24), "metal", projector11, bevel=.012)
+box("PrimaryProjectorVent", (6.72, 2.36, 4.34), (.16, .022, .20), "trim", projector11, bevel=.006)
 
 # ---------------------------------------------------------------------------
 # Shared bathroom fixture helpers for rooms 10 and 7.
@@ -2124,6 +2142,10 @@ box("OldBath call pull handle", (-3.80, .25, -1.66), (.045, .12, .045), "sos", o
 # ---------------------------------------------------------------------------
 kitchen = group("Kitchen5_1", interior)
 
+# The kitchen floor is tiled rather than continuous oak.  It sits just above
+# the shell floor so the room edge remains legible under the cabinets.
+box("Kitchen tile floor", (-1.38, .167, -4.905), (3.26, .012, 1.96), "tile", kitchen, bevel=.002)
+
 # Kitchen is 3300 clear east-west. South wall: east = sink against a half
 # wall; west = Japanese hood/hob against a full wall. North wall: timber
 # worktop, white tile, fridge on the east wall and a tilt/turn window.
@@ -2342,37 +2364,26 @@ for z in (1.05, 1.52, 1.99, 2.46, 2.93):
 for z in (1.0, 1.45, 1.90, 2.35, 2.80):
     box("Feature lower door", (1.602, .48, z), (.025, .56, .42), "white", feature, bevel=.008)
     box("Feature lower pull", (1.582, .75, z + .14), (.020, .13, .020), "metal", feature, bevel=.005)
-# Timber panel behind the TV, with vertical grain slats.
-box("Feature timber panel", (1.94, 1.45, 1.55), (.06, 1.30, 1.60), "wood", feature, bevel=.010)
-for z in (1.00, 1.10, 1.20, 1.30, 1.40, 1.50, 1.60, 1.70, 1.80, 1.90, 2.00, 2.10):
+# Timber panel behind the TV, with vertical grain slats.  The TV is centred on
+# z=3.25 so it faces the long sofa on the west side, not the north armchair.
+box("Feature timber panel", (1.94, 1.45, 3.25), (.06, 1.30, 1.60), "wood", feature, bevel=.010)
+for z in (2.65, 2.75, 2.85, 2.95, 3.05, 3.15, 3.25, 3.35, 3.45, 3.55, 3.65, 3.75, 3.85):
     box("Feature timber slat", (1.905, 1.45, z), (.012, 1.30, .045), "oak", feature, bevel=.004)
 # TV screen, facing west.
-box("Feature TV body", (1.885, 1.42, 1.62), (.055, .88, 1.46), "ink", feature, bevel=.025)
-box("Feature TV screen", (1.852, 1.42, 1.62), (.008, .80, 1.38), "screen", feature, bevel=.010)
-# Open shelving bay, with objects and warm strip lights.
-box("Feature shelf back", (1.955, 1.48, 2.86), (.03, 1.36, 1.02), "trim", feature, bevel=.008)
+box("Feature TV body", (1.885, 1.42, 3.25), (.055, .88, 1.46), "ink", feature, bevel=.025)
+box("Feature TV screen", (1.852, 1.42, 3.25), (.008, .80, 1.38), "screen", feature, bevel=.010)
+# Open shelving bay, moved to the north side of the centred TV.
+box("Feature shelf back", (1.955, 1.48, 1.23), (.03, 1.36, 1.02), "trim", feature, bevel=.008)
 for x in (1.60, 1.96):
-    box("Feature shelf side", (x, 1.48, 2.35), (.035, 1.36, .06), "white", feature, bevel=.010)
+    box("Feature shelf side", (x, 1.48, .72), (.035, 1.36, .06), "white", feature, bevel=.010)
 for y in (.82, 1.20, 1.58, 1.96, 2.14):
-    box("Feature shelf", (1.79, y, 2.86), (.36, .035, .98), "white", feature, bevel=.010)
-    box("Feature shelf light", (1.61, y - .025, 2.86), (.018, .010, .88), "amber", feature)
-for z in (2.55, 2.95, 3.25):
+    box("Feature shelf", (1.79, y, 1.23), (.36, .035, .98), "white", feature, bevel=.010)
+    box("Feature shelf light", (1.61, y - .025, 1.23), (.018, .010, .88), "amber", feature)
+for z in (.92, 1.32, 1.62):
     box("Feature shelf divider", (1.79, 1.47, z), (.36, 1.28, .025), "white", feature, bevel=.006)
-soften(box("Feature shelf vase", (1.75, 1.45, 2.55), (.15, .40, .15), "pale", feature, bevel=.05), 3)
-box("Feature shelf book", (1.77, .96, 2.78), (.24, .20, .10), "linen", feature, bevel=.012)
-box("Feature shelf book", (1.75, 1.36, 3.18), (.22, .26, .09), "sage", feature, bevel=.012)
-# Dark glass display cabinet at the south end.
-box("Feature display back", (1.955, 1.30, 3.96), (.03, 2.28, 1.02), "trim", feature, bevel=.008)
-box("Feature display frame", (1.68, 1.30, 3.45), (.06, 2.28, .04), "trim", feature, bevel=.008)
-box("Feature display frame", (1.68, 1.30, 4.47), (.06, 2.28, .04), "trim", feature, bevel=.008)
-box("Feature display top", (1.78, 2.44, 3.96), (.32, .05, 1.04), "trim", feature, bevel=.008)
-box("Feature display bottom", (1.78, .17, 3.96), (.32, .05, 1.04), "trim", feature, bevel=.008)
-for y in (.78, 1.40, 2.02):
-    box("Feature display shelf", (1.78, y, 3.96), (.30, .025, .98), "trim", feature, bevel=.006)
-    box("Feature display light", (1.62, y - .02, 3.96), (.015, .010, .88), "amber", feature)
-for z in (3.52, 4.40):
-    box("Feature display side", (1.68, 1.30, z), (.04, 2.24, .035), "trim", feature, bevel=.006)
-box("Feature display glass", (1.675, 1.30, 3.96), (.018, 2.22, .90), "glass", feature)
+soften(box("Feature shelf vase", (1.75, 1.45, .92), (.15, .40, .15), "pale", feature, bevel=.05), 3)
+box("Feature shelf book", (1.77, .96, 1.15), (.24, .20, .10), "linen", feature, bevel=.012)
+box("Feature shelf book", (1.75, 1.36, 1.55), (.22, .26, .09), "sage", feature, bevel=.012)
 
 # South utility/laundry bay: 1300 mm deep to the full-height south window.
 # Wall piers define the bay; the east pier area has the image-1 laundry unit,
@@ -2401,9 +2412,9 @@ box("Laundry tap spout", (1.76, 1.08, 5.54), (.18, .04, .04), "metal", laundry, 
 # West pier floor-to-ceiling cabinet.
 cab = group("LivingWestTallCabinet", living54)
 box("West tall cabinet body", (-2.88, 1.35, 5.28), (.58, 2.38, .92), "white", cab, bevel=.012)
-for z in (5.04, 5.28, 5.52):
-    box("West tall cabinet door", (-2.58, 1.35, z), (.025, 2.28, .235), "white", cab, bevel=.008)
-    box("West tall cabinet pull", (-2.56, 1.35, z + .10), (.020, .24, .020), "metal", cab, bevel=.006)
+for z in (5.045, 5.515):
+    box("West tall cabinet door", (-2.58, 1.35, z), (.025, 2.28, .43), "white", cab, bevel=.008)
+    box("West tall cabinet pull", (-2.56, 1.35, z + .13), (.020, .24, .020), "metal", cab, bevel=.006)
 
 # Child room 8 is 2900 mm north-south; the walk-in closet and master bath move
 # north by 1350 mm, which expands the master bedroom northward.
@@ -2491,6 +2502,70 @@ MAJOR_BLOCKERS = [
 COLLISION = WALL_BOXES + MAJOR_BLOCKERS
 (MODELS / "collisions.json").write_text(json.dumps(COLLISION), encoding="utf-8")
 
+# ---------------------------------------------------------------------------
+# Room lighting and wall switches.  Every interior space has a ceiling lamp
+# and a wall switch.  The three smart rooms keep the legacy diffuser names so
+# the existing room-lighting controls can still drive them; the presence-sensor
+# rooms already get their own diffuser from the runtime.
+# ---------------------------------------------------------------------------
+
+def ceiling_light(name, x, z, diffuser_name=None):
+    lamp = group(name, interior)
+    cylinder("Ceiling lamp mount", (x, 2.90, z), .12, .04, "trim", lamp, 20)
+    cylinder("Ceiling lamp shade", (x, 2.82, z), .27, .12, "white", lamp, 32)
+    cylinder("Ceiling lamp oak rim", (x, 2.755, z), .215, .018, "oak", lamp, 32)
+    if diffuser_name:
+        cylinder(diffuser_name, (x, 2.74, z), .20, .025, "white", lamp, 24)
+
+
+def wall_switch(name, x, z, axis, sign):
+    sw = group(name, interior)
+    if axis == "x":
+        box("Switch plate", (x, 1.25, z), (.025, .13, .08), "white", sw, bevel=.015)
+        box("Switch rocker", (x + sign * .014, 1.25, z), (.012, .070, .040), "pale", sw, bevel=.006)
+    else:
+        box("Switch plate", (x, 1.25, z), (.08, .13, .025), "white", sw, bevel=.015)
+        box("Switch rocker", (x, 1.25, z + sign * .014), (.040, .070, .012), "pale", sw, bevel=.006)
+
+
+# Smart-room lamps (diffuser names consumed by src/scene.ts).
+ceiling_light("LivingCeilingLight", -.60, 3.24, "LivingDiffuser")
+ceiling_light("PrimaryCeilingLight", 4.55, 4.24, "PrimaryDiffuser")
+ceiling_light("StudyCeilingLight", 4.55, -2.10, "StudyDiffuser")
+
+# Dining and the remaining rooms without runtime fixtures.
+ceiling_light("DiningCeilingLight", -.95, -2.00, "DiningCeilingDiffuser")
+ceiling_light("BathCeilingLight", 5.82, 1.03, "BathCeilingDiffuser")
+ceiling_light("HallCeilingLight", 1.22, -4.90, "HallCeilingDiffuser")
+ceiling_light("Room1CeilingLight", -5.10, 3.60, "Room1CeilingDiffuser")
+ceiling_light("Room2CeilingLight", -6.05, -1.05, "Room2CeilingDiffuser")
+ceiling_light("Room3CeilingLight", -6.05, .45, "Room3CeilingDiffuser")
+ceiling_light("Room7CeilingLight", 5.57, -4.80, "Room7CeilingDiffuser")
+ceiling_light("Room9CeilingLight", 3.39, 1.06, "Room9CeilingDiffuser")
+
+# These three rooms have a runtime sensor diffuser; a shade only avoids a
+# doubled light fitting.  Room 4 already has Room4CeilingLight.
+ceiling_light("KitchenCeilingLight", -1.40, -4.90)
+ceiling_light("ServiceCeilingLight", 3.55, -4.88)
+ceiling_light("OldBathCeilingLight", -4.12, -.72)
+
+# Wall switches, one per room (Room 4 also keeps its existing switches).
+wall_switch("LivingLightSwitch", -3.08, 1.15, "x", 1)
+wall_switch("DiningLightSwitch", -3.08, -1.20, "x", 1)
+wall_switch("KitchenLightSwitch", -2.94, -4.40, "x", 1)
+wall_switch("PrimaryLightSwitch", 4.90, 2.67, "z", 1)
+wall_switch("BathLightSwitch", 5.00, 2.42, "z", -1)
+wall_switch("StudyLightSwitch", 2.14, -2.80, "x", 1)
+wall_switch("Room7LightSwitch", 5.40, -3.84, "z", -1)
+wall_switch("Room2LightSwitch", -6.35, -1.71, "z", 1)
+wall_switch("Room3LightSwitch", -6.35, 1.11, "z", -1)
+wall_switch("OldBathLightSwitch", -3.34, .20, "x", -1)
+wall_switch("ServiceLightSwitch", 3.00, -5.81, "z", 1)
+wall_switch("HallLightSwitch", 1.88, -4.60, "x", -1)
+wall_switch("Room9LightSwitch", 2.14, .20, "x", 1)
+wall_switch("Room1LightSwitch", -3.34, 1.60, "x", -1)
+wall_switch("Room4LightSwitch", -3.34, -2.15, "x", -1)
+
 # Export the wall-stage model under its own name.  The main app now loads it
 # and uses the original DwellWell GLB only as a compatibility rig source.
 flush_boxes()
@@ -2500,7 +2575,7 @@ flush_boxes()
 # furnishing and are only renamed.
 for obsolete_group in (
     "Room1Furniture", "Room2Bathroom", "Room3Shower", "Room3Washbasin",
-    "Room4Bedroom", "Room4CeilingLight",
+    "Room4Bedroom",
 ):
     obj = bpy.data.objects.get(obsolete_group)
     if obj is None:

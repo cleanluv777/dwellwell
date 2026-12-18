@@ -44,17 +44,22 @@ export const views: Record<string, { title: string; camera: Point; target: Point
   plan: { title: '户型俯视', camera: [.01, 26.8, -.8], target: [0, .10, -2.0] },
   section: { title: '三维剖视', camera: [5, 16.6, -8.5], target: [0, .1, -1.2] },
   living: { title: '客厅视点', camera: [-1.80, 1.65, 5.40], target: [.50, 1.05, 2.40] },
+  dining: { title: '餐厅视点', camera: [-2.60, 1.65, -.05], target: [.30, 1.05, -2.00] },
   window: { title: '客厅南窗', camera: [-.60, 1.7, 2.6], target: [-.60, 1.35, 6.0] },
   kitchenWindow: { title: '厨房北窗', camera: [-1.30, 1.65, -4.1], target: [-1.30, 1.55, -6.0] },
   vent: { title: '通风视点', camera: [-3.0, 2.3, .4], target: [-1.2, 1.2, -4.2] },
   primary: { title: '主卧视点', camera: [2.80, 1.65, 5.20], target: [5.40, 1.05, 4.10] },
-  study: { title: '儿童房视点', camera: [2.50, 1.65, -.90], target: [4.70, 1.05, -2.60] },
+  study: { title: '儿童房视点', camera: [3.20, 1.65, -.90], target: [4.70, 1.05, -2.60] },
+  room7: { title: '儿童房卫视点', camera: [4.75, 1.65, -4.15], target: [5.80, 1.05, -5.25] },
   room4: { title: '老人房1视点', camera: [-4.50, 1.65, -4.00], target: [-6.80, 1.28, -2.67] },
   room1: { title: '老人房2视点', camera: [-4.50, 1.65, 4.00], target: [-6.80, 1.28, 2.45] },
   room2: { title: '老人房1卫视点', camera: [-6.45, 1.55, -.50], target: [-5.13, 1.38, -1.50] },
   room3: { title: '老人房2卫视点', camera: [-6.45, 1.55, 0], target: [-5.13, 1.38, .85] },
   oldbath: { title: '老人浴室视点', camera: [-3.80, 1.65, -.25], target: [-3.80, 1.37, -1.60] },
-  kitchen: { title: '厨房视点', camera: [-2.40, 1.65, -4.25], target: [-.70, 1.05, -5.20] },
+  service: { title: '储物间视点', camera: [2.35, 1.75, -4.00], target: [3.00, 1.05, -5.05] },
+  hall: { title: '玄关视点', camera: [1.20, 1.65, -5.50], target: [1.20, 1.15, -3.98] },
+  room9: { title: '主人衣帽间视点', camera: [2.55, 1.65, .35], target: [3.85, 1.10, 1.80] },
+  kitchen: { title: '厨房视点', camera: [.05, 1.65, -4.05], target: [-1.65, 1.05, -5.20] },
   smoke: { title: '厨房告警视点', camera: [.60, 1.90, -2.80], target: [-1.80, 1.35, -5.10] },
   bath: { title: '主卧卫生间视点', camera: [6.20, 1.65, 2.10], target: [4.95, 1.05, .55] },
   roof: { title: '光伏屋顶', camera: [11.4, 11.44, 10.0], target: [1.2, 3.32, -.5] },
@@ -67,9 +72,8 @@ export const views: Record<string, { title: string; camera: Point; target: Point
 
 // Screen-facing views share the normal room buttons, but frame the monitor during playback.
 const cinemaViews: Partial<Record<string, { camera: Point; target: Point }>> = {
-  living: { camera: [-.60, 1.50, 4.80], target: [1.85, 1.35, 1.62] },
+  living: { camera: [-.60, 1.50, 4.80], target: [1.85, 1.35, 3.25] },
   primary: { camera: [6.20, 1.65, 4.34], target: [2.25, 1.55, 4.34] },
-  study: { camera: [4.53, 1.50, -1.60], target: [4.53, 1.30, -3.60] },
 }
 
 const ROOT = import.meta.env.BASE_URL + 'models/'
@@ -414,13 +418,15 @@ export class HouseScene {
       const prefix = fixture.room.fixture
       const screen = this.model.getObjectByName(prefix + 'Screen') as Standard | undefined
       const diffuser = this.model.getObjectByName(prefix + 'Diffuser') as Standard | undefined
-      if (!screen || !diffuser) throw new Error('房间缺少屏幕或灯具节点 ' + prefix)
-      screen.material = screen.material.clone()
-      screen.material.emissiveMap = this.cinema.texture
-      screen.material.emissive.set('#ffffff')
-      screen.material.emissiveIntensity = 0
+      if (!diffuser || (!screen && prefix !== 'Study')) throw new Error('房间缺少屏幕或灯具节点 ' + prefix)
+      if (screen) {
+        screen.material = screen.material.clone()
+        screen.material.emissiveMap = this.cinema.texture
+        screen.material.emissive.set('#ffffff')
+        screen.material.emissiveIntensity = 0
+        fixture.screen = screen
+      }
       diffuser.material = diffuser.material.clone()
-      fixture.screen = screen
       fixture.diffuser = diffuser
     }
     const rightCurtain = this.deck.get('CurtainRight')!
@@ -792,7 +798,8 @@ export class HouseScene {
     this.leaveWalk()
     this.view = view
     this.camera.zoom = this.viewZoom()
-    this.camera.fov = view === 'bath' ? 65 : view === 'primary' || view === 'study' ? 57 : 45
+    this.camera.fov = view === 'bath' || view === 'room7' || view === 'service' || view === 'hall' ? 65
+      : view === 'primary' || view === 'study' ? 57 : 45
     this.camera.updateProjectionMatrix()
     this.controls.enabled = false
     const camera = toVector(destination.camera)

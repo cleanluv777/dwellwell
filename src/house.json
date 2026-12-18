@@ -339,7 +339,7 @@
       "id": "lamp",
       "name": "客厅主灯",
       "room": "living",
-      "node": "LivingLamp",
+      "node": "LivingCeilingLight",
       "position": [
         -0.6,
         2.59,

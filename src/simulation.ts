@@ -379,7 +379,9 @@ export function energy(s: State) {
   for (const [room, mode] of Object.entries(s.roomModes)) {
     const setting = lightingAt(s, room as SmartRoom)
     lights += (room === 'living' ? .10 : .05) * setting.brightness / 100
-    if (home[mode].screen) screens += room === 'living' ? .16 : .09
+    // The child room no longer has a TV, so even a migrated cinema state
+    // must not bill a screen there.
+    if (home[mode].screen && room !== 'study') screens += room === 'living' ? .16 : .09
   }
   const security = (s.armed ? .01 : 0) + (activeAlert(s) ? .03 : 0)
   const stove = s.env.cooking ? environmentPower.cooking : 0

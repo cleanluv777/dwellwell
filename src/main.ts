@@ -51,8 +51,15 @@ const optionButtons = (kind: string, choices: [string, string][]) =>
 const weatherChoices = Object.entries(weather).map(([id, choice]): [string, string] => [id, choice.label])
 
 const quickLabels: Record<string, string> = {
-  overview: '室外总览', exterior: '外观', plan: '户型俯视', living: '客厅', window: '南窗', vent: '通风', primary: '主卧', study: '儿童房',
-  room4: '老人房1', bath: '主卫', kitchen: '厨房', garage: '车库', garden: '花园', pool: '泳池', roof: '屋顶', harvest: '储水罐',
+  overview: '室外总览', exterior: '外观', plan: '户型俯视',
+  living: '客厅', dining: '餐厅', kitchen: '厨房',
+  primary: '主卧', bath: '主卧卫',
+  study: '儿童房', room7: '儿童房卫',
+  room4: '老人房1', room2: '老人房1卫',
+  room1: '老人房2', room3: '老人房2卫',
+  oldbath: '老人浴室', service: '储物间', hall: '玄关', room9: '主人衣帽间',
+  window: '南窗', vent: '通风',
+  garage: '车库', garden: '花园', pool: '泳池', roof: '屋顶', harvest: '储水罐',
 }
 element('shortcuts').innerHTML = `
   <h2>视点</h2>
@@ -268,7 +275,7 @@ const controls = {
         <div><dt>主灯亮度</dt><dd id="light-value"></dd></div>
         <div><dt>主灯色温</dt><dd id="kelvin-value"></dd></div>
         <div><dt>窗帘开度</dt><dd id="curtain-value"></dd></div>
-        <div><dt>屏幕</dt><dd id="screen-value"></dd></div>
+        ${state.smartRoom === 'study' ? '' : '<div><dt>屏幕</dt><dd id="screen-value"></dd></div>'}
       </dl>
       <div class="section-label"><h3>环境设备</h3><strong id="env-count" class="state-tag"></strong></div>
       <div class="env-switches" id="env-summary"></div>

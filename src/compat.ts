@@ -11,7 +11,6 @@ type HingeSpec = { hinge: [number, number, number]; baseRotY?: number; initialRo
 
 const centered: Record<string, CenterSpec> = {
   AlarmLamp: { center: [-6.86, 2.36, -2.67] },
-  LivingLamp: { center: [-.60, 2.59, 3.24] },
   SolarArray: { center: [2.05, 5.16, 1.35] },
   Inverter: { center: [3.00, 1.36, -5.40] },
   GridMeter: { center: [3.78, 1.42, -4.20] },
@@ -19,11 +18,8 @@ const centered: Record<string, CenterSpec> = {
   PoolSensor: { center: [-2.48, .86, -9.60] },
   GarageSensor: { center: [11.16, 2.22, 3.862] },
   RainTank: { center: [-8.80, .65, -7.50] },
-  LivingScreen: { center: [1.90, 1.42, 1.62], rotationY: Math.PI / 2 },
-  StudyScreen: { center: [4.55, 1.60, -3.60] },
-  LivingDiffuser: { center: [-.60, 2.80, 3.24] },
-  PrimaryDiffuser: { center: [4.55, 2.80, 4.24] },
-  StudyDiffuser: { center: [4.55, 2.80, -2.10] },
+  // The living TV now faces the long sofa at the centre of the west wall.
+  LivingScreen: { center: [1.90, 1.42, 3.25], rotationY: Math.PI / 2 },
   MealChair: { center: [.06, .45, -1.22] },
   TableBook: { center: [1.70, 1.02, 2.70] },
   LivingPanel: { center: [1.55, 1.30, 4.35], rotationY: -Math.PI / 2 },
@@ -163,9 +159,9 @@ export function installCompat(primary: THREE.Object3D, legacy: THREE.Object3D) {
   elderCall.name = 'CallButton'
   elderCall.userData.compat = true
 
-  // Adopt the child fixtures before any parent lamp group that contains them.
-  const fixtureNames = ['LivingScreen', 'StudyScreen',
-    'LivingDiffuser', 'PrimaryDiffuser', 'StudyDiffuser']
+  // The living TV is the only remaining legacy screen fixture.  The new model
+  // supplies its own ceiling-light diffusers, and the child room has no TV.
+  const fixtureNames = ['LivingScreen']
   for (const name of fixtureNames) meshNode(primary, legacy, name, centered[name])
   for (const [name, spec] of Object.entries(centered)) {
     if (!fixtureNames.includes(name)) centeredNode(primary, legacy, name, spec)
