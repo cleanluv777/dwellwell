@@ -25,10 +25,6 @@ export function installDoors(model:Object3D){
   model.add(entry)
   entry.attach(extract(get('NorthFacade_glass'),x=>x>.7))
   entry.position.x=-.94
-  const shower=extract(get('Room10Bathroom_glass'),(_x,_y,z)=>z>.632)
-  shower.name='ShowerSlider'
-  shower.attach(get('Room10_shower_glass_door_handle'))
-
   const doors:{group:Group,axis:'x'|'z',travel:number,center:Vector3}[]=[]
   const suffix=(i:number)=>i?String(i).padStart(3,'0'):''
   function door(leaf:Mesh,axis:'x'|'z',travel:number){

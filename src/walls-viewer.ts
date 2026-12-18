@@ -10,7 +10,7 @@ import {
 } from './materials'
 import './walls-viewer.css'
 
-type ViewName = 'walls' | 'exterior' | 'plan' | 'entry' | 'pool' | 'room1' | 'room2' | 'room3' | 'room4' | 'oldbath' | 'room5_1' | 'room5_2' | 'room5_3' | 'room5_4' | 'room6' | 'room7' | 'room8' | 'room9_11' | 'room10' | 'room11'
+type ViewName = 'walls' | 'exterior' | 'plan' | 'entry' | 'pool' | 'room1' | 'room2' | 'room3' | 'room4' | 'oldbath' | 'room5_1' | 'room5_2' | 'room5_3' | 'room5_4' | 'room6' | 'room7' | 'room8' | 'room10' | 'room11'
 type LabelSpec = { x: number; z: number; text: string; sub?: string; entry?: boolean }
 
 const labelSpecs: LabelSpec[] = [
@@ -26,9 +26,8 @@ const labelSpecs: LabelSpec[] = [
   { x: 10.1 - 7, z: 1.15 - 6, text: '6', sub: '储物间 · S≈4m²' },
   { x: 12.55 - 7, z: 1.15 - 6, text: '7', sub: '儿童房卫生间 · S≈5m²' },
   { x: 11.5 - 7, z: 3.9 - 6, text: '8', sub: '儿童房 · S≈16m²' },
-  { x: 10.35 - 7, z: 7.03 - 6, text: '9', sub: '主人衣帽间 · S≈8m²' },
-  { x: 12.82 - 7, z: 7.03 - 6, text: '10', sub: '主卧卫生间 · S≈7m²' },
-  { x: 11.5 - 7, z: 10.25 - 6, text: '11', sub: '主卧 · S≈17m²' },
+  { x: 12.2 - 7, z: 6.48 - 6, text: '10', sub: '主卧卫生间 · S≈6m²' },
+  { x: 11.53 - 7, z: 9.61 - 6, text: '11', sub: '主卧 · S≈22m²' },
   { x: 1.22 - 7, z: -.38 - 6, text: '入户门', entry: true },
 ]
 
@@ -120,7 +119,7 @@ function setView(view: ViewName) {
   }
   const showRoof = view === 'exterior' || view === 'entry' || view === 'pool'
   setRoof(showRoof)
-  camera.fov = view === 'room2' ? 68 : view === 'room3' ? 72 : view === 'room6' ? 80 : view === 'room9_11' ? 50
+  camera.fov = view === 'room2' ? 68 : view === 'room3' ? 72 : view === 'room6' ? 80
     : view === 'room5_2' ? 76 : view === 'room5_1' ? 68 : 42
   camera.updateProjectionMatrix()
 
@@ -204,20 +203,15 @@ function setView(view: ViewName) {
     camera.position.set(4.6, 11.0, -6.2)
     controls.target.set(4.4, .75, -2.1)
     controls.enableRotate = true
-  } else if (view === 'room9_11') {
-    camera.up.set(0, 1, 0)
-    camera.position.set(-.5, 13.0, 7.0)
-    controls.target.set(4.1, .65, 2.8)
-    controls.enableRotate = true
   } else if (view === 'room10') {
     camera.up.set(0, 1, 0)
-    camera.position.set(5.2, 9.0, 4.2)
-    controls.target.set(5.8, .75, 1.03)
+    camera.position.set(3.4, 7.8, 3.2)
+    controls.target.set(5.2, .75, .5)
     controls.enableRotate = true
   } else if (view === 'room11') {
     camera.up.set(0, 1, 0)
-    camera.position.set(4.4, 10.0, 1.2)
-    controls.target.set(4.55, .75, 4.25)
+    camera.position.set(4.2, 10.2, -.4)
+    controls.target.set(4.53, .75, 3.6)
     controls.enableRotate = true
   } else {
     camera.up.set(0, 1, 0)
@@ -323,7 +317,7 @@ async function init() {
   // stage" cutaway workflow.  Start directly in that review state.
   loading.classList.add('done')
   const requested = new URLSearchParams(window.location.search).get('view')
-  const startView = (['walls', 'exterior', 'plan', 'entry', 'pool', 'room1', 'room2', 'room3', 'room4', 'oldbath', 'room5_1', 'room5_2', 'room5_3', 'room5_4', 'room6', 'room7', 'room8', 'room9_11', 'room10', 'room11'] as string[])
+  const startView = (['walls', 'exterior', 'plan', 'entry', 'pool', 'room1', 'room2', 'room3', 'room4', 'oldbath', 'room5_1', 'room5_2', 'room5_3', 'room5_4', 'room6', 'room7', 'room8', 'room10', 'room11'] as string[])
     .includes(requested ?? '') ? requested as ViewName : 'walls'
   setView(startView)
   window.setTimeout(() => loading.remove(), 500)

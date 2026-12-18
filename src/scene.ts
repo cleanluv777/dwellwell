@@ -53,7 +53,7 @@ export const views: Record<string, { title: string; camera: Point; target: Point
   window: { title: '客厅南窗', camera: [-.60, 1.7, 2.6], target: [-.60, 1.35, 6.0] },
   kitchenWindow: { title: '厨房北窗', camera: [-1.30, 1.65, -4.1], target: [-1.30, 1.55, -6.0] },
   vent: { title: '通风视点', camera: [-3.0, 2.3, .4], target: [-1.2, 1.2, -4.2] },
-  primary: { title: '主卧视点', camera: [2.80, 1.65, 5.20], target: [5.40, 1.05, 4.10] },
+  primary: { title: '主卧视点', camera: [2.80, 1.65, 5.35], target: [5.15, 1.05, 3.45] },
   study: { title: '儿童房视点', camera: [3.20, 1.65, -.90], target: [4.70, 1.05, -2.60] },
   room7: { title: '儿童房卫视点', camera: [4.75, 1.65, -4.15], target: [5.80, 1.05, -5.25] },
   room4: { title: '老人房1视点', camera: [-4.50, 1.65, -4.00], target: [-6.80, 1.28, -2.67] },
@@ -63,10 +63,9 @@ export const views: Record<string, { title: string; camera: Point; target: Point
   oldbath: { title: '老人浴室视点', camera: [-3.80, 1.65, -.25], target: [-3.80, 1.37, -1.60] },
   service: { title: '储物间视点', camera: [2.35, 1.75, -4.00], target: [3.00, 1.05, -5.05] },
   hall: { title: '玄关视点', camera: [1.20, 1.65, -5.50], target: [1.20, 1.15, -3.98] },
-  room9: { title: '主人衣帽间视点', camera: [2.55, 1.65, .35], target: [3.85, 1.10, 1.80] },
   kitchen: { title: '厨房视点', camera: [.05, 1.65, -4.05], target: [-1.65, 1.05, -5.20] },
   smoke: { title: '厨房告警视点', camera: [.60, 1.90, -2.80], target: [-1.80, 1.35, -5.10] },
-  bath: { title: '主卧卫生间视点', camera: [6.20, 1.65, 2.10], target: [4.95, 1.05, .55] },
+  bath: { title: '主卧卫生间视点', camera: [5.20, 1.65, 1.18], target: [4.95, 1.05, -.15] },
   roof: { title: '光伏屋顶', camera: [11.4, 11.44, 10.0], target: [1.2, 3.32, -.5] },
   garden: { title: '花园视点', camera: [-14, 7.2, -20], target: [-6.5, .9, -9.2] },
   pool: { title: '泳池视点', camera: [-14, 5.3, -23], target: [-4.8, 1.1, -9.6] },
@@ -78,7 +77,7 @@ export const views: Record<string, { title: string; camera: Point; target: Point
 // Screen-facing views share the normal room buttons, but frame the monitor during playback.
 const cinemaViews: Partial<Record<string, { camera: Point; target: Point }>> = {
   living: { camera: [-.60, 1.50, 4.80], target: [1.85, 1.35, 3.25] },
-  primary: { camera: [6.20, 1.65, 4.34], target: [2.25, 1.55, 4.34] },
+  primary: { camera: [6.20, 1.65, 3.61], target: [2.25, 1.55, 3.61] },
 }
 
 const ROOT = import.meta.env.BASE_URL + 'models/'
@@ -203,12 +202,12 @@ export class HouseScene {
   private readonly positions = new Map(rooms.map(room => [room.id, new THREE.Vector3(room.position[0], .24, room.position[1])]))
   // Put static duration labels beside the main clusters instead of on top of them.
   private readonly activityAnchors = new Map([
-    ['primary', new THREE.Vector3(4.5, .24, 4.0)],
+    ['primary', new THREE.Vector3(4.5, .24, 3.6)],
     ['study', new THREE.Vector3(4.5, .24, -2.5)],
     ['living', new THREE.Vector3(-.6, .24, 2.8)],
     ['dining', new THREE.Vector3(-.6, .24, -1.8)],
     ['kitchen', new THREE.Vector3(-1.4, .24, -4.9)],
-    ['bath', new THREE.Vector3(5.8, .24, 1.2)],
+    ['bath', new THREE.Vector3(5.5, .24, .5)],
     ['hall', new THREE.Vector3(1.2, .24, -4.8)],
   ])
   private readonly tags = new Map<string, HTMLElement>()

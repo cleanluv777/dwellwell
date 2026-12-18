@@ -52,7 +52,7 @@ const quickLabels: Record<string, string> = {
   study: '儿童房', room7: '儿童房卫',
   room4: '老人房1', room2: '老人房1卫',
   room1: '老人房2', room3: '老人房2卫',
-  oldbath: '老人浴室', service: '储物间', hall: '玄关', room9: '主人衣帽间',
+  oldbath: '老人浴室', service: '储物间', hall: '玄关',
   window: '南窗', vent: '通风',
   garage: '车库', garden: '花园', pool: '泳池', roof: '屋顶', harvest: '储水罐',
 }

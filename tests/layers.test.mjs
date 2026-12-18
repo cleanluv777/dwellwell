@@ -130,7 +130,7 @@ test('活动路线按成员保留停留时长，回放从首站出发并循环',
 test('活动路线覆盖各成员指定的房间', () => {
   const expected = {
     senior: ['hall', 'living', 'dining', 'room4', 'oldbath'],
-    adult: ['hall', 'living', 'dining', 'kitchen', 'room9', 'bath', 'primary'],
+    adult: ['hall', 'living', 'dining', 'kitchen', 'bath', 'primary'],
     child: ['hall', 'service', 'dining', 'living', 'study', 'room7'],
   }
   for (const [member, roomsExpected] of Object.entries(expected)) {

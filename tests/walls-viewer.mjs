@@ -18,7 +18,7 @@ for (const [view, name] of [
   ['room1', 'viewer-room1'], ['room2', 'viewer-room2'], ['room3', 'viewer-room3'], ['room4', 'viewer-room4'],
   ['oldbath', 'viewer-oldbath'],
   ['room5_1', 'viewer-room5-1'], ['room5_2', 'viewer-room5-2'], ['room5_3', 'viewer-room5-3'], ['room5_4', 'viewer-room5-4'],
-  ['room6', 'viewer-room6'], ['room7', 'viewer-room7'], ['room8', 'viewer-room8'], ['room9_11', 'viewer-room9-11'], ['room10', 'viewer-room10'], ['room11', 'viewer-room11'],
+  ['room6', 'viewer-room6'], ['room7', 'viewer-room7'], ['room8', 'viewer-room8'], ['room10', 'viewer-room10'], ['room11', 'viewer-room11'],
 ]) {
   await page.click(`[data-view="${view}"]`)
   await page.waitForTimeout(500)

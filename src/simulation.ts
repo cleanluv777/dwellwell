@@ -84,7 +84,7 @@ export const home = {
 
 export const smartRooms = {
   living: { label: '客厅', fixture: 'Living', position: [-.60, 2.42, 3.24] },
-  primary: { label: '主卧', fixture: 'Primary', position: [4.53, 2.43, 4.24] },
+  primary: { label: '主卧', fixture: 'Primary', position: [4.53, 2.43, 3.61] },
   study: { label: '儿童房', fixture: 'Study', position: [4.53, 2.43, -2.10] },
 } satisfies Record<SmartRoom, { label: string; fixture: string; position: [number, number, number] }>
 

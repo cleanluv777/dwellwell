@@ -33,7 +33,7 @@ export class Stage {
     this.ripple=new Mesh(new RingGeometry(.89,1,40),water) // 内外半径控制波纹宽度，40 段。
     this.ripple.rotation.x=-pi/2
     this.screen=node(house,'Laptop_display') as Mesh<BoxGeometry,MeshStandardMaterial>
-    this.frost.position.set(5.20,1.04,.62) // 位于主卧卫生间淋浴隔断内侧。
+    this.frost.position.set(6.35,1.04,.62) // 新主卧卫浴东侧淋浴隔断内侧。
     this.world.add(this.stream,this.ripple,this.frost) // 复用同一组设备效果。
     const ball=new SphereGeometry(1,6,4) // 以单位半径和低分段构造水滴、蒸汽共用几何。
     for(let i=0;i<42;i++){
@@ -45,7 +45,7 @@ export class Stage {
     const h=this.home
     this.world.visible=false
     h.EntryPivot.position.x=-.94
-    h.ShowerSlider.position.x=h.FridgePivot.rotation.y=0
+    h.ShowerSlider.position.z=h.FridgePivot.rotation.y=0
     h.WardrobeL.rotation.y=h.WardrobeL.userData.baseRotY??0
     h.WardrobeR.rotation.y=h.WardrobeR.userData.baseRotY??0
     this.screen.material.emissiveIntensity=0
@@ -91,7 +91,7 @@ export class Stage {
       }
     }
     const shower=k==='Shower'&&perform?smooth((e-.24)/.78)*smooth((j!.length-e-.24)/.78):0
-    if(shower)pos={x:5.0,z:mix(pos.z,.13,shower)}
+    if(shower)pos={x:6.25,z:mix(pos.z,.0,shower)}
     if(pool>0){
       const deep=swim?-1.015:-1.37
       y=mix(.135,deep,pool)+.025*wave*pool
@@ -123,7 +123,7 @@ export class Stage {
     if(j?.bed)this.focus.y+=.09*lie
     this.entry=mix(this.entry,+p.entry,clamp(dt*5,0,1))
     h.EntryPivot.position.x=-.94*this.entry
-    h.ShowerSlider.position.x=k==='Shower'&&perform?.44*(smooth(e/.25)*smooth((1.5-e)/.45)+smooth((e-8.5)/.45)*smooth((10-e)/.25)):0
+    h.ShowerSlider.position.z=k==='Shower'&&perform?.44*(smooth(e/.25)*smooth((1.5-e)/.45)+smooth((e-8.5)/.45)*smooth((10-e)/.25)):0
     const open=perform?smooth(e/.68)*smooth((j!.length-e)/.6):0
     h.FridgePivot.rotation.y=(h.FridgePivot.userData.baseRotY??0)+(k==='PickUp'?-1.42*open:0)
     h.WardrobeL.rotation.y=(h.WardrobeL.userData.baseRotY??0)+(q?.id==='closet'?-1.38*open:0)
@@ -133,7 +133,7 @@ export class Stage {
     h.Dining_south_chair003.position.z=h.Dining_south_chair003.userData.rest.z+(q?.id==='meal'?.26*pull:0)
     h.Room8DeskChair.position.x=h.Room8DeskChair.userData.rest.x-(q?.id==='desk'?.25*pull:0)
     h.TableBook.visible=!p.book&&!(k==='ReadBook'&&perform)
-    this.frost.visible=shower===1&&h.ShowerSlider.position.x===0
+    this.frost.visible=shower===1&&h.ShowerSlider.position.z===0
     this.light.intensity=8*(1-smooth((hour-5)/2)*smooth((19-hour)/2))
     this.screen.material.emissiveIntensity=k==='UseComputer'&&perform?1.4:0
     const held=perform&&j!.fired

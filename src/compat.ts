@@ -22,9 +22,9 @@ const centered: Record<string, CenterSpec> = {
   TableBook: { center: [1.73, .855, 2.69] },
   LivingPanel: { center: [1.55, 1.30, 4.35], rotationY: -Math.PI / 2 },
   AirPanel: { center: [1.55, 1.30, 1.00], rotationY: -Math.PI / 2 },
-  PrimaryPanel: { center: [4.53, 1.30, 2.70] },
+  PrimaryPanel: { center: [4.53, 1.30, 2.09] },
   StudyPanel: { center: [4.19, 1.30, -3.64] },
-  BathPanel: { center: [5.60, 1.30, 2.50] },
+  BathPanel: { center: [5.00, 1.30, 1.31] },
   GaragePanel: { center: [11.26, 1.30, 3.90] },
 }
 
@@ -156,9 +156,6 @@ export function installCompat(primary: THREE.Object3D, legacy: THREE.Object3D) {
     }
   }
   pivot('FridgePivot',-.715,-5.085,['Fridge_left_door','Fridge_left_handle'])
-  for(const [name,i,z] of [['WardrobeL',7,1.27],['WardrobeR',8,1.63]] as const){
-    pivot(name,3.95,z,['door','pull','inset'].map(part=>'Master_wardrobe_solid_'+part+'00'+i))
-  }
 
   // Keep the roof-mounted PV array under the roof group so plan/cutaway views
   // hide it together with the roof.

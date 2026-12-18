@@ -452,6 +452,9 @@ PLAN_NODES = {
     "n42": (3.75, 6.5), "n43": (3.75, 7.2),
     # Kitchen + 450 mm service shaft + entrance.
     "n44": (6.94, 0), "n45": (6.94, 2.25), "n46": (7.37, 2.25),
+    # New master-suite bathroom: 1.2 m entry corridor on the west, 1.7 m
+    # deep en-suite against the north side, full-width wardrobe to its south.
+    "n52": (10.41, 5.55), "n53": (10.41, 7.41), "n54": (14, 7.41),
 }
 WORLD_NODES = {k: (x - 7.0, y - 6.0) for k, (x, y) in PLAN_NODES.items()}
 
@@ -479,11 +482,11 @@ WALLS = [
     ("int_entry_s", "n50", "n51", "int"),
     ("int_r8_w", "n24", "n25", "int"), ("int_r9_w", "n25", "n26", "int"),
     ("int_r11_w", "n26", "n10", "int"), ("int_r6_r7", "n4", "n27", "int"),
-    ("int_r9_r10", "n28", "n29", "int"),
     ("int_r6_s", "n24", "n27", "int"), ("int_r7_s", "n27", "n6", "int"),
     ("int_r8_s1", "n25", "n28", "int"), ("int_r10_s", "n28", "n7", "int"),
     # int_r9_b is intentionally omitted: rooms 9 and 11 now form one suite.
-    ("int_r11_b", "n29", "n8", "int"),
+    ("int_bath_west", "n52", "n53", "int"),
+    ("int_bath_south", "n53", "n54", "int"),
 ]
 
 # Opening type, offset from wall start, width (all from the reference base).
@@ -517,7 +520,7 @@ OPENINGS = {
     "int_r8_w": [("door", .25, .95)],
     "int_r9_w": [("door", .05, .95)],
     "int_r11_w": [],
-    "int_r11_b": [("door", .40, .90)],
+    "int_bath_west": [("door", .80, .80)],
 }
 
 W_BOTTOM = FLOOR
@@ -1755,8 +1758,8 @@ box("Master wardrobe south filler", (3.965, 1.355, 3.33), (.03, 2.39, .06), "whi
 
 room11 = group("Room11Bedroom", interior)
 bed11 = group("Room11Bed", room11)
-# Centres the bed + flanking nightstands on the east wall.
-BED11_Z = 4.34
+# The remaining east wall centre is the new bed / screen / projector axis.
+BED11_Z = 3.61
 box("Room11 bed headboard", (6.84, .71, BED11_Z), (.12, .91, 1.95), "wood", bed11, bevel=.048)
 box("Room11 bed frame", (5.76, .42, BED11_Z), (2.04, .38, 1.80), "oak", bed11, bevel=.049, blocking=True)
 box("Room11 mattress", (5.76, .68, BED11_Z), (2.01, .28, 1.77), "linen", bed11, bevel=.075)
@@ -1775,8 +1778,8 @@ def room11_nightstand(name, cz):
     blob("Room11 nightstand knob", (6.445, .42, cz), (.038, .038, .038), "metal", stand, 2)
 
 
-room11_nightstand("Room11NightstandNorth", 3.10)
-room11_nightstand("Room11NightstandSouth", 5.58)
+room11_nightstand("Room11NightstandNorth", 2.37)
+room11_nightstand("Room11NightstandSouth", 4.85)
 
 # Full-wall curtains on the south wall.
 curtain_rail_x("Room11CurtainRail", room11, 2.16, 6.84, 2.66, 5.82, 5.88)
@@ -1808,15 +1811,22 @@ stool11("Room11StoolEast", 2.95, 5.05)
 # projector mounted at the east/south corner beside the window.  The screen
 # surface is the 1.4.0 `PrimaryScreen` fixture so cinema mode can drive it.
 proj_screen = group("PrimaryProjectorScreen", room11)
-box("PrimaryProjectorScreenCase", (2.18, 2.58, 4.34), (.14, .12, 2.40), "white", proj_screen, bevel=.020)
-box("PrimaryScreen", (2.255, 1.86, 4.34), (.012, 1.30, 2.24), "screen", proj_screen, bevel=.008)
-box("PrimaryProjectorScreenBottom", (2.255, 1.21, 4.34), (.030, .035, 2.24), "white", proj_screen, bevel=.010)
+box("PrimaryProjectorScreenCase", (2.18, 2.58, 3.61), (.14, .12, 2.40), "white", proj_screen, bevel=.020)
+box("PrimaryScreen", (2.255, 1.86, 3.61), (.012, 1.30, 2.24), "screen", proj_screen, bevel=.008)
+box("PrimaryProjectorScreenBottom", (2.255, 1.21, 3.61), (.030, .035, 2.24), "white", proj_screen, bevel=.010)
 projector11 = group("PrimaryProjector", room11)
 # Centred on the east wall, directly opposite the west-wall projection screen.
-box("PrimaryProjectorBody", (6.72, 2.45, 4.34), (.30, .20, .34), "white", projector11, bevel=.035)
-box("PrimaryProjectorLens", (6.555, 2.45, 4.34), (.035, .11, .11), "ink", projector11, bevel=.020)
-box("PrimaryProjectorMount", (6.875, 2.55, 4.34), (.06, .09, .24), "metal", projector11, bevel=.012)
-box("PrimaryProjectorVent", (6.72, 2.36, 4.34), (.16, .022, .20), "trim", projector11, bevel=.006)
+box("PrimaryProjectorBody", (6.72, 2.45, 3.61), (.30, .20, .34), "white", projector11, bevel=.035)
+box("PrimaryProjectorLens", (6.555, 2.45, 3.61), (.035, .11, .11), "ink", projector11, bevel=.020)
+box("PrimaryProjectorMount", (6.875, 2.55, 3.61), (.06, .09, .24), "metal", projector11, bevel=.012)
+box("PrimaryProjectorVent", (6.72, 2.36, 3.61), (.16, .022, .20), "trim", projector11, bevel=.006)
+
+# Bedside lamp on the new south nightstand (the previous 4.34m bed centre
+# was the origin of the life interaction anchor).
+bedlamp11 = group("PrimaryBedLamp", room11)
+cylinder("PrimaryBedLamp base", (6.68, .66, 4.85), .055, .035, "oak", bedlamp11, 20)
+cylinder("PrimaryBedLamp stem", (6.68, .79, 4.85), .018, .22, "metal", bedlamp11, 16)
+blob("PrimaryBedLamp shade", (6.68, .93, 4.85), (.10, .12, .10), "linen", bedlamp11, 2)
 
 # ---------------------------------------------------------------------------
 # Shared bathroom fixture helpers for rooms 10 and 7.
@@ -1924,6 +1934,83 @@ for z in (1.426, 1.674, 2.172, 2.42):
     box("Room10 mirror frame", (6.682, 1.805, z), (.012, 1.18, .010), "metal", mirror10, bevel=.004)
 for z in (1.70, 2.146):
     box("Room10 mirror pull", (6.675, 1.68, z), (.012, .16, .018), "metal", mirror10, bevel=.004)
+
+# ---------------------------------------------------------------------------
+# New master suite: a 1.7 m deep en-suite along the north wall, entered from
+# the 1.2 m corridor on its west, with a full-width wardrobe against its south
+# face.  The old walk-in closet and the old deeper bathroom are removed below.
+# ---------------------------------------------------------------------------
+master_bath = group("MasterBathroom", interior)
+box("MasterBath floor tile", (5.205, .153, .48), (3.43, .022, 1.66), "bath_floor", master_bath)
+
+# Vanity against the north wall at the west end.
+vanity_new = group("MasterBath_vanity", master_bath)
+VNX, VNZ = 3.98, -.14
+box("MasterBath vanity toe kick", (VNX, .18, VNZ), (.84, .08, .36), "trim", vanity_new, bevel=.010)
+soften(box("MasterBath vanity cabinet", (VNX, .57, VNZ), (.90, .74, .46), "pale", vanity_new, bevel=.035, blocking=True), 3)
+for dx in (-.205, .205):
+    soften(box("MasterBath vanity door", (VNX + dx, .56, .102), (.40, .66, .03), "oak", vanity_new, bevel=.020), 3)
+    box("MasterBath vanity handle", (VNX + dx + (.14 if dx < 0 else -.14), .53, .132),
+        (.026, .16, .032), "trim", vanity_new, bevel=.008)
+box("MasterBath vanity top", (VNX, .965, VNZ), (.94, .05, .50), "porcelain", vanity_new, bevel=.012)
+oval_basin_top("MasterBath_ceramic_basin", vanity_new, VNX, VNZ, 1.005, .32, .20, .20, .14, .14)
+cylinder("MasterBath basin drain", (VNX, .868, VNZ), .022, .008, "metal", vanity_new, 16)
+cylinder("MasterBath tap base", (VNX, 1.06, -.30), .022, .14, "metal", vanity_new, 16)
+box("MasterBath tap spout", (VNX, 1.135, -.25), (.16, .035, .035), "metal", vanity_new, bevel=.010)
+box("MasterBath tap lever", (VNX, 1.075, -.30), (.03, .025, .11), "metal", vanity_new, bevel=.010)
+
+mirror_new = group("MasterBath_mirror", master_bath)
+soften(box("MasterBath mirror body", (VNX, 1.80, -.29), (.94, 1.16, .15), "pale", mirror_new, bevel=.012), 2)
+box("MasterBath mirror top", (VNX, 2.40, -.29), (.96, .03, .16), "oak", mirror_new, bevel=.008)
+for dx, width in ((-.31, .28), (0, .28), (.31, .28)):
+    box("MasterBath mirror door", (VNX + dx, 1.80, -.205), (width, 1.10, .018), "mirror", mirror_new, bevel=.010)
+    box("MasterBath mirror pull", (VNX + dx + .11, 1.67, -.188), (.012, .15, .018), "metal", mirror_new, bevel=.004)
+
+# Toilet in the middle bay, cistern against the north wall.
+toilet_new = group("MasterBath_toilet", master_bath)
+toilet_south("MasterBath toilet bowl", toilet_new, 4.95, .06)
+
+# Glass shower occupying the east bay.
+glass_new = group("MasterBath_shower_glass", master_bath)
+for z in (-.34, 1.30):
+    box("MasterBath shower glass post", (5.78, 1.16, z), (.035, 2.16, .035), "trim", glass_new, bevel=.008)
+box("MasterBath shower glass bottom rail", (5.78, .10, .48), (.035, .035, 1.64), "trim", glass_new, bevel=.006)
+box("MasterBath shower glass top rail", (5.78, 2.12, .48), (.035, .035, 1.64), "trim", glass_new, bevel=.006)
+box("MasterBath shower fixed glass", (5.78, 1.16, -.02), (.016, 1.96, .62), "glass", glass_new)
+shower_slider = group("ShowerSlider", master_bath)
+box("MasterBath shower sliding glass", (5.78, 1.16, .88), (.016, 1.96, .64), "glass", shower_slider)
+box("MasterBath shower slider handle", (5.745, 1.18, .64), (.020, .18, .030), "metal", shower_slider, bevel=.006)
+
+shower_new = group("MasterBath_shower", master_bath)
+box("MasterBath shower mixer", (6.25, .88, -.325), (.16, .16, .025), "metal", shower_new, bevel=.018)
+box("MasterBath shower lever", (6.25, .88, -.305), (.06, .11, .045), "metal", shower_new, bevel=.010)
+box("MasterBath shower slide", (6.25, 1.30, -.33), (.03, .80, .03), "metal", shower_new, bevel=.012)
+shower_head_new = group("MasterBath_shower_head", master_bath)
+head_new = cylinder("MasterBath shower head mesh", (6.25, 1.58, -.18), .075, .040, "white", shower_head_new, 24)
+head_new.rotation_euler.x = math.radians(52)
+box("MasterBath shower hose", (6.21, 1.20, -.26), (.018, .68, .018), "trim", shower_new, bevel=.007)
+box("MasterBath shower drain", (6.36, .166, .50), (.16, .008, .10), "metal", master_bath, bevel=.004)
+
+# Full-width wardrobe on the bathroom's external south wall.
+wardrobe_new = group("PrimaryWardrobe", interior)
+box("Primary wardrobe body", (5.125, 1.355, 1.765), (3.59, 2.38, .55), "white", wardrobe_new, bevel=.012)
+box("Primary wardrobe cornice", (5.125, 2.545, 1.765), (3.63, .06, .59), "white", wardrobe_new, bevel=.010)
+box("Primary wardrobe plinth", (5.125, .19, 1.765), (3.59, .10, .55), "pale", wardrobe_new, bevel=.008)
+door_w = 3.59 / 8
+for i in range(8):
+    cx = 3.33 + (i + .5) * door_w
+    if i == 0:
+        hinged = group("WardrobeL", wardrobe_new, (3.35, 0, 2.045))
+        soften(box("Primary wardrobe door", (.21, 1.35, 0), (.42, 2.28, .025), "white", hinged, bevel=.010), 3)
+        box("Primary wardrobe pull", (.38, 1.35, .022), (.020, .24, .020), "metal", hinged, bevel=.006)
+    elif i == 7:
+        hinged = group("WardrobeR", wardrobe_new, (6.90, 0, 2.045))
+        soften(box("Primary wardrobe door", (-.21, 1.35, 0), (.42, 2.28, .025), "white", hinged, bevel=.010), 3)
+        box("Primary wardrobe pull", (-.38, 1.35, .022), (.020, .24, .020), "metal", hinged, bevel=.006)
+    else:
+        soften(box("Primary wardrobe door", (cx, 1.35, 2.045), (.42, 2.28, .025), "white", wardrobe_new, bevel=.010), 3)
+        box("Primary wardrobe pull", (cx + (.15 if i < 4 else -.15), 1.35, 2.067),
+            (.020, .24, .020), "metal", wardrobe_new, bevel=.006)
 
 # ---------------------------------------------------------------------------
 # Room 7: compact ensuite bathroom laid out from the user's millimetre grid.
@@ -2505,12 +2592,12 @@ MAJOR_BLOCKERS = [
     [2.13, -2.55, 2.78, -0.6],
     [5.15, -0.76, 6.9, -0.45],
     [6.18, -2.86, 6.75, -1.14],
-    [4.74, 3.44, 6.8, 5.24],
+    [4.74, 2.71, 6.8, 4.51],
     [2.05, 3.8, 2.66, 5.4],
-    [3.9, -0.38, 4.56, 2.43],
-    [4.73, -0.37, 5.73, 0.63],
-    [6.1, -0.37, 6.72, 0.3],
-    [6.36, 1.43, 6.92, 2.42],
+    [3.33, 1.49, 6.92, 2.04],
+    [3.49, -0.37, 4.41, 0.1],
+    [4.74, -0.37, 5.16, 0.3],
+    [5.76, -0.37, 6.92, 1.33],
     [8.88, -1.47, 10.62, 2.81],
     [-2.1, -3.05, 0.2, -2.59],
     [-2.1, -1.35, 0.2, -0.89],
@@ -2518,8 +2605,8 @@ MAJOR_BLOCKERS = [
     [4.51, -1.01, 4.95, -0.53],
     [2.78, 3.98, 3.12, 4.32],
     [2.78, 4.88, 3.12, 5.22],
-    [6.41, 2.86, 6.9, 3.34],
-    [6.41, 5.34, 6.9, 5.82],
+    [6.41, 2.13, 6.9, 2.61],
+    [6.41, 4.61, 6.9, 5.09],
     [-6.9, -4.88, -4.74, -2.925],
     [-6.9, 2.625, -4.74, 4.58],
     [-3.98, -5.77, -3.33, -3.27],
@@ -2580,18 +2667,18 @@ def wall_switch(name, x, z, axis, sign):
 
 # Smart-room lamps (diffuser names consumed by src/scene.ts).
 ceiling_light("LivingCeilingLight", -.60, 3.24, "LivingDiffuser")
-ceiling_light("PrimaryCeilingLight", 4.55, 4.24, "PrimaryDiffuser")
+ceiling_light("PrimaryCeilingLight", 4.53, 3.61, "PrimaryDiffuser")
 ceiling_light("StudyCeilingLight", 4.55, -2.10, "StudyDiffuser")
 
 # Dining and the remaining rooms without runtime fixtures.
 ceiling_light("DiningCeilingLight", -.95, -2.00, "DiningCeilingDiffuser")
-ceiling_light("BathCeilingLight", 5.82, 1.03, "BathCeilingDiffuser")
+ceiling_light("BathCeilingLight", 5.2, .48, "BathCeilingDiffuser")
+ceiling_light("PrimaryEntryCeilingLight", 2.73, .20, "PrimaryEntryCeilingDiffuser")
 ceiling_light("HallCeilingLight", 1.22, -4.90, "HallCeilingDiffuser")
 ceiling_light("Room1CeilingLight", -5.10, 3.60, "Room1CeilingDiffuser")
 ceiling_light("Room2CeilingLight", -6.05, -1.05, "Room2CeilingDiffuser")
 ceiling_light("Room3CeilingLight", -6.05, .45, "Room3CeilingDiffuser")
 ceiling_light("Room7CeilingLight", 5.57, -4.80, "Room7CeilingDiffuser")
-ceiling_light("Room9CeilingLight", 3.39, 1.06, "Room9CeilingDiffuser")
 
 # These three rooms have a runtime sensor diffuser; a shade only avoids a
 # doubled light fitting.  Room 4 already has Room4CeilingLight.
@@ -2603,8 +2690,8 @@ ceiling_light("OldBathCeilingLight", -4.12, -.72)
 wall_switch("LivingLightSwitch", -3.08, 1.15, "x", 1)
 wall_switch("DiningLightSwitch", -3.08, -1.20, "x", 1)
 wall_switch("KitchenLightSwitch", -2.94, -4.40, "x", 1)
-wall_switch("PrimaryLightSwitch", 4.90, 2.67, "z", 1)
-wall_switch("BathLightSwitch", 5.00, 2.42, "z", -1)
+wall_switch("PrimaryLightSwitch", 2.14, .95, "x", 1)
+wall_switch("BathLightSwitch", 3.62, 1.25, "z", -1)
 wall_switch("StudyLightSwitch", 2.14, -2.80, "x", 1)
 wall_switch("Room7LightSwitch", 5.40, -3.84, "z", -1)
 wall_switch("Room2LightSwitch", -6.35, -1.71, "z", 1)
@@ -2612,7 +2699,6 @@ wall_switch("Room3LightSwitch", -6.35, 1.11, "z", -1)
 wall_switch("OldBathLightSwitch", -3.34, .20, "x", -1)
 wall_switch("ServiceLightSwitch", 3.00, -5.81, "z", 1)
 wall_switch("HallLightSwitch", 1.88, -4.60, "x", -1)
-wall_switch("Room9LightSwitch", 2.14, .20, "x", 1)
 wall_switch("Room1LightSwitch", -3.34, 1.60, "x", -1)
 wall_switch("Room4LightSwitch", -3.34, -2.15, "x", -1)
 
@@ -2625,7 +2711,7 @@ flush_boxes()
 # furnishing and are only renamed.
 for obsolete_group in (
     "Room1Furniture", "Room2Bathroom", "Room3Shower", "Room3Washbasin",
-    "Room4Bedroom",
+    "Room4Bedroom", "Room9WalkInCloset", "Room10Bathroom",
 ):
     obj = bpy.data.objects.get(obsolete_group)
     if obj is None:
