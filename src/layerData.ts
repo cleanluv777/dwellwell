@@ -157,6 +157,8 @@ export function roomField(room: Room, layer: Metric, s: Scenario) {
     if (ac === 'cool') base -= lounge ? 1.2 : 1.5
     if (ac === 'heat') base += lounge ? 1.2 : 1.6
     if (lounge && ac === 'cool') sources.push([-2.3,3.4,-4.1,2.65,1.65])
+    if (id === 'dining' && ac === 'cool') sources.push([-.6,-3.05,-2.4,1.5,1.1])
+    if (id === 'dining' && ac === 'heat') sources.push([-.6,-3.05,2.4,1.5,1.1])
     if (bath && s.shower) sources.push([5.2,.1,3,1.5,1.5])
     if (oldbath && s.showerOld) sources.push([-4.1,-.7,3,1.5,1.5])
   } else if (layer === 'humidity') {

@@ -242,6 +242,9 @@ test('1.4 新增住宅字段在旧档中按默认值迁移，残缺或异常值�
   assert.throws(()=>restore({player:p,house:{...s,env:{cooling:true}}})) // 不完整的设备集合视为损坏。
   assert.throws(()=>restore({player:p,house:{...s,outdoorTemp:41}})) // 室外温度越界。
   assert.throws(()=>restore({player:p,house:{...s,ac:{...s.ac,primary:'fan'}}})) // 空调只能关闭/制冷/制热。
+  const oldAc={...s.ac};for(const id of ['bath','room2','room3','room7','oldbath','dining'])delete oldAc[id]
+  const migrated=restore({player:p,house:{...s,ac:oldAc}}).house
+  eq([migrated.ac.dining,migrated.ac.bath,migrated.ac.oldbath],['off','off','off']) // 五台空调的旧档补六台卫浴/餐厅空调。
   assert.throws(()=>restore({player:p,house:{...s,presence:{living:true}}})) // 三个实体传感器必须齐备。
   assert.throws(()=>restore({player:p,house:{...s,presenceAuto:'yes'}}))
 })

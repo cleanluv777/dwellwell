@@ -87,6 +87,13 @@ test('开窗会把室外空气混入客厅和厨房，并影响邻近空间', ()
   assert.ok(at('dining', 'temperature', { kitchenWindowOpen: true }) > at('dining', 'temperature', closed))
 })
 
+test('餐厅空调的制冷优先落在餐厅北段', () => {
+  const s = initialState()
+  s.ac.dining = 'cool'
+  const at = (z) => sample('dining','temperature',{},s)(-.6,z)
+  assert.ok(at(-3.0) < at(.2))
+})
+
 test('各成员路线与房间停留记录一致，轨迹点均落在对应房间内', () => {
   for (const member of Object.keys(family)) {
     const stops = activityRoute(member)

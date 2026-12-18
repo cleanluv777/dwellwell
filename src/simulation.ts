@@ -12,6 +12,7 @@ export type HomeMode = keyof typeof home
 export type Preset = keyof typeof presets
 export type EnvironmentDevice = 'cooling' | 'cooking' | 'shower' | 'showerOld' | 'vent' | 'hood' | 'purifier'
 export type AcId = 'living' | 'primary' | 'study' | 'room4' | 'room1'
+  | 'bath' | 'room2' | 'room3' | 'room7' | 'oldbath' | 'dining'
 export type AcMode = 'off' | 'cool' | 'heat'
 export type TemperatureBand = 'cold' | 'comfortable' | 'hot'
 
@@ -21,8 +22,15 @@ export const acUnits = {
   study: { label: '儿童房空调', power: .65 },
   room4: { label: '老人房1空调', power: .75 },
   room1: { label: '老人房2空调', power: .75 },
+  bath: { label: '主卧卫空调', power: .40 },
+  room2: { label: '老人房1卫空调', power: .40 },
+  room3: { label: '老人房2卫空调', power: .40 },
+  room7: { label: '儿童房卫空调', power: .40 },
+  oldbath: { label: '老人浴室空调', power: .40 },
+  dining: { label: '餐厅北段空调', power: .85 },
 } satisfies Record<AcId, { label: string; power: number }>
 export const acIds = Object.keys(acUnits) as AcId[]
+export const acOff = () => Object.fromEntries(acIds.map(id => [id, 'off'])) as Record<AcId, AcMode>
 export const hotBandWindows: WindowId[] = ['kitchen', 'room2', 'room3', 'room7', 'bath']
 
 // Every exterior window can be controlled independently.  The two original
@@ -152,7 +160,7 @@ export function standardSource(s: State): State {
   return {
     ...s, time: std.time, windowOpen: std.livingWindow, kitchenWindowOpen: std.kitchenWindow,
     windows: { ...std.windows },
-    ac: { living: 'off', primary: 'off', study: 'off', room4: 'off', room1: 'off' },
+    ac: acOff(),
     env: { ...s.env, cooling: false, cooking: false, shower: false, showerOld: false,
       vent: false, hood: false, purifier: false },
   }
@@ -277,7 +285,7 @@ export function initialState(mode: Mode = 'overview'): State {
     windows: { living: true, kitchen: true, primary: true, study: true, room4: true, room1: true,
       room2: true, room3: true, room7: true, bath: true },
     outdoorTemp: 24,
-    ac: { living: 'off', primary: 'off', study: 'off', room4: 'off', room1: 'off' },
+    ac: acOff(),
     env: { cooling: false, cooking: false, shower: false, showerOld: false, vent: false, hood: false, purifier: false },
   }
 }
@@ -289,7 +297,7 @@ export function acMode(s: State, id: AcId): AcMode {
 }
 
 export function setAcMode(s: State, id: AcId, mode: AcMode) {
-  s.ac ??= { living: 'off', primary: 'off', study: 'off', room4: 'off', room1: 'off' }
+  s.ac ??= acOff()
   s.ac[id] = mode
   if (id === 'living') s.env.cooling = mode === 'cool'
 }
@@ -298,12 +306,18 @@ export function temperatureBand(temp: number): TemperatureBand {
   return temp < 18 ? 'cold' : temp > 26 ? 'hot' : 'comfortable'
 }
 
+export function acDefaultMode(id: AcId, band: TemperatureBand): AcMode {
+  if (band === 'comfortable') return 'off'
+  if (band === 'cold') return id === 'dining' ? 'off' : 'heat'
+  return 'cool'
+}
+
 export function applyTemperatureBand(s: State, band: TemperatureBand) {
   const open = band === 'comfortable' ? windowIds : band === 'hot' ? hotBandWindows : []
   s.windows = Object.fromEntries(windowIds.map(id => [id, open.includes(id)])) as Record<WindowId, boolean>
   s.windowOpen = s.windows.living
   s.kitchenWindowOpen = s.windows.kitchen
-  for (const id of acIds) setAcMode(s, id, band === 'cold' ? 'heat' : band === 'hot' ? 'cool' : 'off')
+  for (const id of acIds) setAcMode(s, id, acDefaultMode(id, band))
   s.preset = null
 }
 

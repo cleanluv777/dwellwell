@@ -94,7 +94,8 @@ function fillHouse(h:State){
   if(!Object.hasOwn(h,'kitchenWindowOpen'))h.kitchenWindowOpen=defaults.kitchenWindowOpen
   if(!record(h.windows))h.windows={...defaults.windows, living:!!h.windowOpen, kitchen:!!h.kitchenWindowOpen}
   if(!Object.hasOwn(h,'outdoorTemp'))h.outdoorTemp=defaults.outdoorTemp
-  if(!Object.hasOwn(h,'ac'))h.ac={...defaults.ac}
+  if(!record(h.ac))h.ac={...defaults.ac}
+  else for(const id of acIds)if(!Object.hasOwn(h.ac,id))h.ac[id]='off'
   if(!Object.hasOwn(h,'assistPoint'))h.assistPoint=defaults.assistPoint
   if(record(h.roomModes)&&h.roomModes.study==='cinema')h.roomModes.study='eco' // 儿童房不再有观影模式。
   delete (h as State & {appliances?:unknown}).appliances // 旧版的独立设备集合已并入 env。

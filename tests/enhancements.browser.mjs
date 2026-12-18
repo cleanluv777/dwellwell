@@ -245,13 +245,13 @@ test('温度图层读取开窗后的室内外混合空气', async () => {
   assert.ok(opened > closed + .5, '开窗后客厅温度应向室外温度靠近')
 })
 
-test('五台空调三态、智能预设与全屋用电共用状态', async () => {
+test('十一台空调三态、智能预设与全屋用电共用状态', async () => {
   await open()
   const power = async () => parseFloat((await page.locator('#live').innerText()).match(/用电 ([\d.]+) kW/)[1])
   await page.click('[data-mode="comfort"]')
   await page.click('#spatial-analysis [data-layer="temperature"]')
   await page.waitForSelector('[data-ac="living"]')
-  assert.equal(await page.locator('[data-ac]').count(), 15)
+  assert.equal(await page.locator('[data-ac]').count(), 33)
   assert.equal(await page.locator('[data-ac]:not([data-ac-mode="off"])[aria-pressed="true"]').count(), 0)
   const before = await power()
 
@@ -488,7 +488,7 @@ test('舒适页分为局部分析与空间分析，温度面板提供十扇窗�
   await page.click('#spatial-analysis [data-layer="temperature"]')
   await page.waitForSelector('#analysis [data-window="room2"]')
   assert.equal(await page.locator('#analysis [data-window]').count(), 10)
-  assert.equal(await page.locator('#analysis [data-ac]').count(), 15)
+  assert.equal(await page.locator('#analysis [data-ac]').count(), 33)
   assert.equal(await page.locator('#field-outdoor-temp').inputValue(), '24')
   assert.deepEqual(await page.evaluate(() => [...window.readEnhancements().scene.extraWindows.keys()].sort()),
     ['bath', 'primary', 'room1', 'room2', 'room3', 'room4', 'room7', 'study'])
