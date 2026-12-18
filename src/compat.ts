@@ -7,7 +7,6 @@ import * as THREE from 'three'
  * onto the new model.  Nothing from the old shell is rendered.
  */
 type CenterSpec = { center: [number, number, number]; rotationY?: number }
-type HingeSpec = { hinge: [number, number, number]; baseRotY?: number; initialRotY?: number }
 
 const centered: Record<string, CenterSpec> = {
   AlarmLamp: { center: [-6.86, 2.36, -2.67] },
@@ -19,29 +18,19 @@ const centered: Record<string, CenterSpec> = {
   PoolSensor: { center: [-2.48, .86, -9.60] },
   GarageSensor: { center: [11.16, 2.22, 3.862] },
   RainTank: { center: [-8.80, .65, -7.50] },
-  LivingScreen: { center: [1.90, 1.42, 1.62], rotationY: Math.PI / 2 },
-  StudyScreen: { center: [4.55, 1.60, -3.60] },
+  LivingScreen: { center: [1.83, 1.42, 1.62], rotationY: Math.PI / 2 },
+  StudyScreen: { center: [3.48, 1.60, -3.64] },
   LivingDiffuser: { center: [-.60, 2.80, 3.24] },
   PrimaryDiffuser: { center: [4.55, 2.80, 4.24] },
   StudyDiffuser: { center: [4.55, 2.80, -2.10] },
-  MealChair: { center: [.06, .45, -1.22] },
-  TableBook: { center: [1.70, 1.02, 2.70] },
+  TableBook: { center: [1.73, .855, 2.69] },
   LivingPanel: { center: [1.55, 1.30, 4.35], rotationY: -Math.PI / 2 },
   AirPanel: { center: [1.55, 1.30, 1.00], rotationY: -Math.PI / 2 },
   PrimaryPanel: { center: [4.53, 1.30, 2.70] },
-  StudyPanel: { center: [4.53, 1.30, -3.58] },
+  StudyPanel: { center: [4.19, 1.30, -3.64] },
   BathPanel: { center: [5.60, 1.30, 2.50] },
   GaragePanel: { center: [11.26, 1.30, 3.90] },
 }
-
-const hinges: Record<string, HingeSpec> = {
-  EntryPivot: { hinge: [.70, 0, -6.00] },
-  FridgePivot: { hinge: [-.72, 0, -5.085] },
-  WardrobeL: { hinge: [3.93, 0, 1.20], baseRotY: Math.PI, initialRotY: Math.PI },
-  WardrobeR: { hinge: [3.93, 0, 2.00], baseRotY: Math.PI, initialRotY: Math.PI },
-}
-
-const origin = new THREE.Vector3()
 
 function detach(primary: THREE.Object3D, obj: THREE.Object3D) {
   primary.updateMatrixWorld(true)
@@ -69,17 +58,6 @@ function centeredNode(primary: THREE.Object3D, legacy: THREE.Object3D, name: str
   source.name = name + ' source'
   if (spec.rotationY) wrapper.rotation.y = spec.rotationY
   return wrapper
-}
-
-function hingeNode(primary: THREE.Object3D, legacy: THREE.Object3D, name: string, spec: HingeSpec) {
-  const source = legacy.getObjectByName(name)
-  if (!source) throw new Error('兼容模型缺少节点 ' + name)
-  detach(primary, source)
-  source.position.set(...spec.hinge)
-  source.rotation.set(0, spec.initialRotY ?? 0, 0)
-  source.userData.compat = true
-  if (spec.baseRotY) source.userData.baseRotY = spec.baseRotY
-  return source
 }
 
 function meshNode(primary: THREE.Object3D, legacy: THREE.Object3D, name: string, spec: CenterSpec) {
@@ -170,7 +148,21 @@ export function installCompat(primary: THREE.Object3D, legacy: THREE.Object3D) {
   for (const [name, spec] of Object.entries(centered)) {
     if (!fixtureNames.includes(name)) centeredNode(primary, legacy, name, spec)
   }
-  for (const [name, spec] of Object.entries(hinges)) hingeNode(primary, legacy, name, spec)
+
+  // 当前户型已有冰箱和衣柜门。按实际铰链重新分组，避免旧门板穿过柜体。
+  const pivot=(name:string,x:number,z:number,parts:string[])=>{
+    const hinge=new THREE.Group()
+    hinge.name=name;hinge.position.set(x,0,z);primary.add(hinge)
+    for(const part of parts){
+      const obj=primary.getObjectByName(part)
+      if(!obj)throw new Error('缺少门板 '+part)
+      hinge.attach(obj)
+    }
+  }
+  pivot('FridgePivot',-.715,-5.085,['Fridge_left_door','Fridge_left_handle'])
+  for(const [name,i,z] of [['WardrobeL',7,1.27],['WardrobeR',8,1.63]] as const){
+    pivot(name,3.95,z,['door','pull','inset'].map(part=>'Master_wardrobe_solid_'+part+'00'+i))
+  }
 
   // Keep the roof-mounted PV array under the roof group so plan/cutaway views
   // hide it together with the roof.

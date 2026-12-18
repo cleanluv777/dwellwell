@@ -702,3 +702,51 @@ repair('二次返修 载入失败后重试不受上次后台影响',async({page,
   eq(await read(()=>[inspectHome().state.paused,inspectHome().scene.navigation,inspectHome().life.hud.menu.length]),[false,'ready',0]) // 新会话不受上次后台影响。
   ok(requests>=1,'重试必须重新请求模型')
 })
+
+repair('新户型的交互节点、座面、枕头和相机近裁面与实际模型对齐',async({enter,read,eq,ok})=>{
+  await enter()
+  const data=await read(()=>{
+    const {life:l,state:s,scene}=inspectHome(),actor=l.stage.actor
+    const object=name=>scene.model.getObjectByName(name)
+    const bounds=name=>scene.bounds.clone().setFromObject(object(name))
+    const missing=sites.filter(q=>!object(q.node)).map(q=>q.id)
+    const failures=[]
+    const check=(v,msg)=>{if(!v)failures.push(msg)}
+    const bone=name=>actor.bones[name].getWorldPosition(actor.root.position.clone())
+    const covers=(box,p)=>p.x>=box.min.x&&p.x<=box.max.x&&p.z>=box.min.z&&p.z<=box.max.z
+    for(const [id,seat] of Object.entries({
+      meal:'Chair_seat007',desk:'Room8_chair_seat',sofa:'Long_sofa_cushion001',
+      chair:'North_armchair_cushion',south:'South_armchair_cushion',
+      single:'Room8_pillow',bed:'Room11_pillow',
+    })){
+      const q=sites.find(q=>q.id===id),p=l.p,b=l.behavior
+      Object.assign(p,{x:q.x,z:q.z,yaw:q.yaw})
+      l.motion.stop();l.camera.reset(q.yaw)
+      b.start(p,q,q.actions.includes('Sleep')?'Sleep':id==='desk'?'UseComputer':'SitIdle',l.hit)
+      for(let frame=0;frame<115;frame++)l.tick(1/30)
+      actor.root.updateMatrixWorld(true)
+      check(b.job?.phase==='perform',id+' 未完成入座')
+      check(scene.camera.near<.05,id+' 近裁面过远')
+      const surface=bounds(seat),head=bone('Head'),hip=bone('Hips')
+      if(b.job?.bed){
+        check(covers(surface,head)&&Math.abs(head.y-surface.max.y-.1)<.05,id+' 头部未枕在枕头上')
+        const bed=bounds(q.node)
+        for(const part of ['Hips','LeftFoot','RightFoot']){
+          const pos=bone(part)
+          check(covers(bed,pos)&&pos.y>bed.max.y,id+' 身体超出床垫 '+part)
+        }
+      }else{
+        check(covers(surface,hip)&&Math.abs(hip.y-surface.max.y-.105)<.025,id+' 未坐到座面')
+        check(Math.abs(bone('LeftFoot').y-.257)<.035,id+' 脚未着地')
+      }
+      b.stop(p,s)
+      for(let i=0;b.job&&i<90;i++)l.tick(1/30)
+      check(!b.job&&!l.hit(p.x,p.z),id+' 起身后被卡住')
+    }
+    return {missing,failures,duplicate:!!object('MealChair'),chairs:object('Dining5_3').children.filter(o=>o.name.includes('chair')).length}
+  })
+  eq(data.missing,[])
+  eq(data.failures,[])
+  ok(!data.duplicate,'餐厅不能叠放旧版椅子')
+  eq(data.chairs,8)
+})

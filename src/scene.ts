@@ -5,8 +5,8 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
-import { MTLLoader } from 'three/addons/loaders/MTLLoader.js'
-import { OBJLoader } from 'three/addons/loaders/OBJLoader.js'
+import { installDoors } from './doors'
+import { furnish } from './furniture'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
@@ -184,6 +184,7 @@ export class HouseScene {
   private readonly alarmLight = new THREE.PointLight(0xff4336, 11, 3.3, 2)
   private readonly roomMaps = new Map<string, THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>>()
   life?:Life
+  private doors?:ReturnType<typeof installDoors>
   readonly analysis = new LayerScene()
   private readonly orthographic = new THREE.OrthographicCamera(-1,1,1,-1,.05,110)
   private activeCamera: THREE.Camera = this.camera
@@ -318,7 +319,7 @@ export class HouseScene {
       ...this.sensorLights.map(sensor => sensor.light),
       ...this.sensorLights.map(sensor => sensor.fixture))
     this.bedside[0].position.set(6.68,1.10,3.10) // 主卧床头柜。
-    this.bedside[1].position.set(4.73,1.10,-1.14) // 儿童房床头柜。
+    this.bedside[1].position.set(4.73,1.10,-.75) // 儿童房床头柜。
     this.world.add(this.analysis.group, this.halo,...this.bedside)
 
     for (const room of rooms) {
@@ -362,15 +363,10 @@ export class HouseScene {
 
   async load(state=this.state) {
     this.state=state
-    const mtl = new MTLLoader().loadAsync(ROOT + 'stool.mtl')
-    const [villa, legacy, fbx, stool, blockers, sunnyHdr, overcastHdr, surfaces] = await Promise.all([
+    const [villa, legacy, fbx, blockers, sunnyHdr, overcastHdr, surfaces] = await Promise.all([
       new GLTFLoader().loadAsync(ROOT + 'dwellwell-walls.glb'),
       new GLTFLoader().loadAsync(ROOT + 'dwellwell.glb'),
       new FBXLoader().loadAsync(ROOT + 'resident.fbx'),
-      mtl.then(materials => {
-        materials.preload()
-        return new OBJLoader().setMaterials(materials).loadAsync(ROOT + 'stool.obj')
-      }),
       fetch(ROOT + 'collisions.json').then(response => {
         if (!response.ok) throw new Error('漫游碰撞配置读取失败')
         return response.json() as Promise<Box2[]>
@@ -381,6 +377,8 @@ export class HouseScene {
     ])
     this.model = villa.scene
     this.world.add(this.model)
+    furnish(this.model)
+    this.doors=installDoors(this.model)
     installCompat(this.model, legacy.scene)
     if (surfaces) {
       this.surfaces = surfaces
@@ -425,15 +423,10 @@ export class HouseScene {
     }
     const rightCurtain = this.deck.get('CurtainRight')!
     this.selectable.set(rightCurtain, 'curtain')
-    stool.position.set(6.0, .165, -2.72)
-    stool.userData.baseX = 6.0
-    stool.rotation.y = Math.PI / 9
-    this.world.add(stool)
     this.resident = new Resident(fbx, this.deck.get('CallButton')!)
     this.world.add(this.resident)
-    const deskChair = this.model.getObjectByName('Room8DeskChair')
-    if (deskChair) deskChair.visible = false
-    for (const root of [this.model, stool]) {
+    {
+      const root=this.model
       root.traverse(object => {
         const mesh = object as Standard
         if (!mesh.isMesh) return
@@ -463,7 +456,7 @@ export class HouseScene {
     }
     this.buildWindowSashes()
     this.life=new Life({
-      house:this.model,world:this.world,stool,camera:this.camera,keys:this.keys,boxes:this.blockers,
+      house:this.model,world:this.world,camera:this.camera,keys:this.keys,boxes:this.blockers,
       records:p=>{this.analysis.options.logs={today:p.today,all:p.all}},
       nav:()=>this.navigation,release:()=>this.releaseMouse(),garage:()=>this.garageClose,
       focus:()=>{
@@ -1178,6 +1171,7 @@ export class HouseScene {
   private render(now: number) {
     const delta = THREE.MathUtils.clamp((now - this.last) / 1000, 0, this.life?.active?.25:.05)
     this.last = now
+    this.doors?.(this.life?.active?this.life.p:this.view==='walk'?this.camera.position:undefined)
     if(this.life?.active){if(delta>0)this.life.tick(delta)}
     else if (this.firstPerson) {
       if (this.canWalk) this.walk(delta)

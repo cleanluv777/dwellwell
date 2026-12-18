@@ -38,9 +38,9 @@ export const extras:Rect[]=[
   [-10.25,2.1,-9.35,2.95],
 ]
 export function entryLeaf(open:number):Rect {
-  // 门沿 +Z 展开，闭合时绕 Y 轴转向 -X；扫掠期间保守封闭包围矩形。
-  const t=open*Math.PI/2
-  return [.70,-6.08,.70+1.0*Math.cos(t),-6.0+1.0*Math.sin(t)]
+  // 玻璃门沿北墙向西滑动，与渲染位移共用同一开度。
+  const x=.795-.94*open
+  return [x,-6.03,x+.81,-5.97]
 }
 export function ground(x:number,z:number){
   if(inside(x,z,[-6.92,-5.90,6.92,5.90]))return .161

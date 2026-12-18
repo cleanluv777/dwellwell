@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { furnish } from './furniture'
 import { SkyDome } from './sky'
 import {
   applyGroundTexture, applyModelTextures, groundGeometry, loadSurfaceTextures,
@@ -301,6 +302,7 @@ async function init() {
     pmrem.dispose()
   }
   model = gltf.scene
+  furnish(model)
   scene.add(model)
   model.traverse(object => {
     const mesh = object as THREE.Mesh
