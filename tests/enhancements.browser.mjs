@@ -246,6 +246,16 @@ test('日照采光入口移除温度、空调和窗户控制', async () => {
   assert.equal(await page.evaluate(() => window.readEnhancements().scene.shadowShell.visible), true)
   assert.equal(await page.evaluate(() => window.readEnhancements().scene.deck.get('Roof').visible), false)
   assert.equal(await page.evaluate(() => window.readEnhancements().scene.deck.get('SouthFacade').visible), false)
+  await page.waitForFunction(() => {
+    const s = window.readEnhancements().scene
+    return [
+      ...s.roomLights.map(room => room.light.intensity),
+      ...s.sensorLights.map(room => room.light.intensity),
+      ...s.bedside.map(light => light.intensity),
+    ].every(intensity => intensity === 0)
+  })
+  await page.click('#close-field')
+  await page.waitForFunction(() => window.readEnhancements().scene.roomLights.some(room => room.light.intensity > 1))
 })
 
 test('日照采光的时间与季节改变太阳方向和室内光影', async () => {

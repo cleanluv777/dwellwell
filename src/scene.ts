@@ -626,14 +626,14 @@ export class HouseScene {
 
   apply(state: State) {
     this.state = state
-    this.bedside[0].intensity=state.bedside?.primary?2:0
-    this.bedside[1].intensity=state.bedside?.study?2:0
+    const sunlightView = state.layer === 'sunlight'
+    this.bedside[0].intensity=sunlightView?0:state.bedside?.primary?2:0
+    this.bedside[1].intensity=sunlightView?0:state.bedside?.study?2:0
     const day = state.layer === 'sunlight'
       ? solarPosition(state.time, state.sunSeason)
       : sunlight(state.time)
     const reach = Math.cos(day.elevation) * 25
     const rainy = state.weather === 'rain'
-    const sunlightView = state.layer === 'sunlight'
     this.sun.position.set(-Math.sin(day.azimuth) * reach, Math.sin(day.elevation) * 25 + .3, Math.cos(day.azimuth) * reach)
     const daylight = day.factor > 0 ? 1 : 0
     this.sun.intensity = (sunlightView ? daylight * (.3 + 5.2 * day.factor) : .2 + 2.9 * day.factor) * weather[state.weather].factor
@@ -1261,6 +1261,7 @@ export class HouseScene {
 
   private updateFixtures(delta: number) {
     const smoothing = this.state.paused ? 1 : 1 - Math.exp(-delta * 6.5)
+    const sunlightView = this.state.layer === 'sunlight'
     for (const fixture of this.roomLights) {
       const settings = roomSettings(this.state,fixture.id)
       const lit = lightingAt(this.state, fixture.id)
@@ -1274,11 +1275,11 @@ export class HouseScene {
         if (curtain) curtain.scale[axis] = 1 - fixture.opening * .84
       }
       const brightness = fixture.brightness
-      fixture.light.intensity = brightness * (fixture.id === 'living' ? .24 : .141)
+      fixture.light.intensity = sunlightView ? 0 : brightness * (fixture.id === 'living' ? .24 : .141)
       fixture.light.color.copy(this.warmLight).lerp(this.neutralLight, THREE.MathUtils.clamp((fixture.kelvin - 2250) / 2900, 0, 1))
       if (fixture.diffuser) {
         fixture.diffuser.material.emissive.copy(fixture.light.color)
-        fixture.diffuser.material.emissiveIntensity = brightness / 125
+        fixture.diffuser.material.emissiveIntensity = sunlightView ? 0 : brightness / 125
       }
       if (fixture.screen) {
         fixture.screen.material.emissiveIntensity = settings.screen ? .86 : 0
@@ -1286,9 +1287,9 @@ export class HouseScene {
       }
     }
     for (const sensor of this.sensorLights) {
-      const on = sensorLightingAt(this.state, sensor.id)
-      sensor.light.intensity = THREE.MathUtils.lerp(sensor.light.intensity, on ? 1.15 : 0, smoothing)
-      sensor.material.emissiveIntensity = THREE.MathUtils.lerp(sensor.material.emissiveIntensity, on ? .85 : 0, smoothing)
+      const on = !sunlightView && sensorLightingAt(this.state, sensor.id)
+      sensor.light.intensity = sunlightView ? 0 : THREE.MathUtils.lerp(sensor.light.intensity, on ? 1.15 : 0, smoothing)
+      sensor.material.emissiveIntensity = sunlightView ? 0 : THREE.MathUtils.lerp(sensor.material.emissiveIntensity, on ? .85 : 0, smoothing)
     }
   }
 

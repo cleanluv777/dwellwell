@@ -78,7 +78,7 @@ function sunControls(state:State) {
       <div class="switches">${toggle('labels','标签')}</div>
     </section>
     <section class="panel-section">
-      <details open><summary>模型说明</summary><p>时间滑块共用“模拟时间”。太阳高度角和方位角按广州纬度与季节日期计算。直射范围由阳光直射区与阴影区显示；漫射光只影响明暗，不标成直射。该演示用于设计比较，不是逐时照度或采光系数计算。</p></details>
+      <details open><summary>模型说明</summary><p>时间滑块共用“模拟时间”。太阳高度角和方位角按广州纬度与季节日期计算。直射范围由阳光直射区与阴影区显示；漫射光只影响明暗，不标成直射。本模式会关闭所有室内人工灯（房间主灯、感应灯和床头灯），但不改变窗帘和门窗状态；该演示用于设计比较，不是逐时照度或采光系数计算。</p></details>
     </section>`
 }
 
