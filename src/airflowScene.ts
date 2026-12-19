@@ -131,7 +131,8 @@ export function buildAirflowPaths(state: State): AirPath[] {
   if (state.airflow.mechanical.acSupply) {
     for (const id of acIds) {
       const center = roomCenter(id)
-      sources.push({ id: 'ac-' + id, room: id, points: [[center[0], 2.45, center[2]], center], category: 'ac' })
+      const unit: Vec3 = id === 'kitchen' ? [-2.55, 2.84, -4.45] : [center[0], 2.45, center[2]]
+      sources.push({ id: 'ac-' + id, room: id, points: [unit, center], category: 'ac' })
     }
   }
 

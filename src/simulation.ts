@@ -53,7 +53,7 @@ export type HomeMode = keyof typeof home
 export type Preset = keyof typeof presets
 export type EnvironmentDevice = 'cooling' | 'cooking' | 'shower' | 'showerOld' | 'vent' | 'hood' | 'purifier'
 export type AcId = 'living' | 'primary' | 'study' | 'room4' | 'room1'
-  | 'bath' | 'room2' | 'room3' | 'room7' | 'oldbath' | 'dining'
+  | 'bath' | 'room2' | 'room3' | 'room7' | 'oldbath' | 'dining' | 'kitchen'
 export type AcMode = 'off' | 'cool' | 'heat'
 export type TemperatureBand = 'cold' | 'comfortable' | 'hot'
 
@@ -69,6 +69,7 @@ export const acUnits = {
   room7: { label: '儿童房卫空调', power: .40 },
   oldbath: { label: '老人浴室空调', power: .40 },
   dining: { label: '餐厅北段空调', power: .85 },
+  kitchen: { label: '厨房空调', power: .75 },
 } satisfies Record<AcId, { label: string; power: number }>
 export const acIds = Object.keys(acUnits) as AcId[]
 export const acOff = () => Object.fromEntries(acIds.map(id => [id, 'off'])) as Record<AcId, AcMode>

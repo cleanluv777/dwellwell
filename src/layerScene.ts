@@ -355,7 +355,7 @@ export class LayerScene {
       mesh.material.depthTest = !overhead
       uniforms.activity.value = activity
       uniforms.emphasis.value = +(room.id === o.focus)
-      uniforms.alpha.value = o.opacity/100 * (o.focus && room.id!==o.focus ? .42 : 1)
+      uniforms.alpha.value = Math.min(1, o.opacity/100 * (activity ? 1.3 : 1) * (o.focus && room.id!==o.focus ? .42 : 1))
       uniforms.split.value = o.comparing ? o.split/100 : 0
       uniforms.intervals.value = o.contours && !activity ? (layer==='temperature'?12:layer==='humidity'?10:8) : 0
     }

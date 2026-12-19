@@ -6,7 +6,7 @@ import * as THREE from 'three'
  * the old GLB as a dormant rig source and move only its compatibility nodes
  * onto the new model.  Nothing from the old shell is rendered.
  */
-type CenterSpec = { center: [number, number, number]; rotationY?: number }
+type CenterSpec = { center: [number, number, number]; rotationY?: number; scale?: [number, number, number] }
 
 const centered: Record<string, CenterSpec> = {
   AlarmLamp: { center: [-6.86, 2.36, -2.67] },
@@ -17,9 +17,9 @@ const centered: Record<string, CenterSpec> = {
   PoolSensor: { center: [-2.48, .86, -9.60] },
   GarageSensor: { center: [11.16, 2.22, 3.862] },
   RainTank: { center: [-8.80, .65, -7.50] },
-  // The living TV now faces the long sofa at the centre of the west wall.
-  LivingScreen: { center: [1.90, 1.42, 3.25], rotationY: Math.PI / 2 },
-  TableBook: { center: [1.73, .855, 2.69] },
+  // The 98-inch living TV is centred on the east cabinet wall.
+  LivingScreen: { center: [1.845, 1.31, 2.62], rotationY: Math.PI / 2, scale: [1.40, 1.506, 1] },
+  TableBook: { center: [0.0, .84, -2.0] },
   LivingPanel: { center: [1.55, 1.30, 4.35], rotationY: -Math.PI / 2 },
   AirPanel: { center: [1.55, 1.30, 1.00], rotationY: -Math.PI / 2 },
   PrimaryPanel: { center: [4.53, 1.30, 2.09] },
@@ -62,6 +62,7 @@ function meshNode(primary: THREE.Object3D, legacy: THREE.Object3D, name: string,
   detach(primary, source)
   source.position.set(...spec.center)
   source.rotation.set(0, spec.rotationY ?? 0, 0)
+  if (spec.scale) source.scale.set(...spec.scale)
   source.name = name
   source.userData.compat = true
   return source

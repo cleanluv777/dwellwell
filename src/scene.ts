@@ -25,10 +25,41 @@ import { SkyDome, skyPalettes } from './sky'
 import { applyGroundTexture, applyModelTextures, groundGeometry, loadSurfaceTextures, type SurfaceLibrary } from './materials'
 import { daylightBake } from './daylightBake'
 import { airflowDoors, callPoints, currentIncident, devices, home, initialState, lightingAt, solarPosition, sensorLightingAt, sensorRooms, waterLevel, layers, energy, activeAlert, rooms, smartRooms, windowState, type SensorRoom, type WindowId,
-  sunlight, tankCapacity, weather, type SmartRoom, type State } from './simulation'
+  sunlight, tankCapacity, weather, type SmartRoom, type State, type Weather } from './simulation'
 
 type Point = [number, number, number]
 type Box2 = [number, number, number, number]
+
+function kelvinToColor(kelvin: number) {
+  const t = Math.min(400, Math.max(10, kelvin / 100))
+  let r: number, g: number, b: number
+  if (t <= 66) {
+    r = 255
+    g = 99.4708025861 * Math.log(t) - 161.1195681661
+  } else {
+    r = 329.698727446 * Math.pow(t - 60, -0.1332047592)
+    g = 288.1221695283 * Math.pow(t - 60, -0.0755148492)
+  }
+  if (t >= 66) b = 255
+  else if (t <= 19) b = 0
+  else b = 138.5177312231 * Math.log(t - 10) - 305.0447927307
+  return new THREE.Color().setRGB(
+    THREE.MathUtils.clamp(r / 255, 0, 1),
+    THREE.MathUtils.clamp(g / 255, 0, 1),
+    THREE.MathUtils.clamp(b / 255, 0, 1),
+    THREE.SRGBColorSpace,
+  )
+}
+
+function sunColorAt(time: number, weather: Weather) {
+  const noon = THREE.MathUtils.clamp(1 - Math.abs(time - 12) / 6, 0, 1)
+  const kelvin = 2800 + 2200 * Math.pow(noon, .78)
+  const color = kelvinToColor(kelvin)
+  if (weather === 'rain') color.lerp(new THREE.Color('#c3ced8'), .58)
+  else if (weather === 'overcast') color.lerp(new THREE.Color('#d1d9df'), .38)
+  else if (weather === 'cloudy') color.lerp(new THREE.Color('#e3e8e8'), .16)
+  return color
+}
 const lockTimeout = 2000
 // Promise 已明确拒绝时，文档可能在随后的任务中重复报错，仅为这类通知保留短暂的归属窗口。
 const duplicateErrorWindow = 500
@@ -61,6 +92,8 @@ export const views: Record<string, { title: string; camera: Point; target: Point
   room7: { title: '儿童房卫视点', camera: [4.75, 1.65, -4.15], target: [5.80, 1.05, -5.25] },
   room4: { title: '老人房1视点', camera: [-4.50, 1.65, -4.00], target: [-6.80, 1.28, -2.67] },
   room1: { title: '老人房2视点', camera: [-4.50, 1.65, 4.00], target: [-6.80, 1.28, 2.45] },
+  room4Window: { title: '老人房1北窗', camera: [-5.12, 1.58, -3.65], target: [-5.12, 1.62, -5.95] },
+  room1Window: { title: '老人房2南窗', camera: [-5.12, 1.58, 3.60], target: [-5.12, 1.62, 5.95] },
   room2: { title: '老人房1卫视点', camera: [-6.45, 1.55, -.50], target: [-5.13, 1.38, -1.50] },
   room3: { title: '老人房2卫视点', camera: [-6.45, 1.55, 0], target: [-5.13, 1.38, .85] },
   oldbath: { title: '老人浴室视点', camera: [-3.80, 1.65, -.25], target: [-3.80, 1.37, -1.60] },
@@ -79,7 +112,7 @@ export const views: Record<string, { title: string; camera: Point; target: Point
 
 // Screen-facing views share the normal room buttons, but frame the monitor during playback.
 const cinemaViews: Partial<Record<string, { camera: Point; target: Point }>> = {
-  living: { camera: [-.60, 1.50, 4.80], target: [1.85, 1.35, 3.25] },
+  living: { camera: [-.60, 1.50, 4.80], target: [1.85, 1.32, 2.62] },
   primary: { camera: [6.20, 1.65, 3.61], target: [2.25, 1.55, 3.61] },
 }
 
@@ -415,6 +448,9 @@ export class HouseScene {
     this.moveGarage()
     this.shadowShell = this.createShadowShell()
     this.world.add(this.shadowShell)
+    this.addKitchenAircon()
+    this.buildLivingTVWall()
+    this.moveLivingSofa()
     this.ageFriendly = new AgeFriendlyScene(this.world, blockers as unknown as [number, number, number, number][])
     for (const device of devices) {
       const node = this.deck.get(device.node)!
@@ -631,6 +667,84 @@ export class HouseScene {
     return shell
   }
 
+  private addKitchenAircon() {
+    const group = new THREE.Group()
+    group.name = 'KitchenAC'
+    const white = new THREE.MeshStandardMaterial({ color: '#f4f4ef', roughness: .48, metalness: .04 })
+    const grille = new THREE.MeshStandardMaterial({ color: '#c7cdc8', roughness: .42, metalness: .25 })
+    const ink = new THREE.MeshStandardMaterial({ color: '#1b2423', roughness: .35, metalness: .15 })
+    const add = (name: string, x: number, y: number, z: number, w: number, h: number, d: number, material: THREE.Material) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material)
+      mesh.name = name
+      mesh.position.set(x, y, z)
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      group.add(mesh)
+    }
+    const x = -2.55, z = -4.45, y = 2.875
+    add('KitchenAC ceiling cassette', x, y, z, .64, .055, .64, white)
+    add('KitchenAC lower diffuser', x, y - .036, z, .52, .018, .52, grille)
+    add('KitchenAC intake grille', x, y - .049, z, .34, .012, .34, ink)
+    for (const [dx, dz, w, d] of [[0, -.235, .48, .035], [0, .235, .48, .035], [-.235, 0, .035, .48], [.235, 0, .035, .48]] as const) {
+      add('KitchenAC vent', x + dx, y - .048, z + dz, w, .008, d, grille)
+    }
+    add('KitchenAC display', x + .23, y - .047, z - .2, .075, .008, .028, ink)
+    this.model!.add(group)
+  }
+
+  private buildLivingTVWall() {
+    const old = this.model?.getObjectByName('LivingEastFeature')
+    if (old?.parent) old.parent.remove(old)
+    const group = new THREE.Group()
+    group.name = 'LivingCabinetWall'
+    const white = new THREE.MeshStandardMaterial({ color: '#f3f2ec', roughness: .48, metalness: .02 })
+    const back = new THREE.MeshStandardMaterial({ color: '#f7f6f1', roughness: .62 })
+    const dark = new THREE.MeshStandardMaterial({ color: '#141b1c', roughness: .32, metalness: .12 })
+    const metal = new THREE.MeshStandardMaterial({ color: '#a9aca6', roughness: .35, metalness: .55 })
+    const add = (name: string, x: number, y: number, z: number, w: number, h: number, d: number, material: THREE.Material) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material)
+      mesh.name = name
+      mesh.position.set(x, y, z)
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      group.add(mesh)
+      return mesh
+    }
+    const center = 2.62, total = 3.78, half = total / 2
+    const tv = 2.17, side = (total - tv) / 2
+    const top = 2.90, tvBottom = .70, tvTop = 1.94, gapTop = .40
+    const front = 1.602, bodyX = 1.79, backX = 1.955
+    add('Living cabinet back', backX, (top + .04) / 2, center, .02, top - .04, total, back)
+    // Full-height side towers.
+    for (const [name, z] of [['north', center - tv / 2 - side / 2], ['south', center + tv / 2 + side / 2]] as const) {
+      add('Living cabinet side tower ' + name, bodyX, (top + .04) / 2, z, .36, top - .04, side, white)
+      for (const [index, dz] of [-side / 4, side / 4].entries()) {
+        add('Living cabinet side door ' + name + ' ' + index, front, (top + .06) / 2, z + dz, .026, top - .12, side / 2 - .02, white)
+      }
+      add('Living cabinet side pull ' + name, front - .022, 1.12, z - .16, .018, .18, .025, metal)
+    }
+    // Closed upper cabinet above the TV.
+    add('Living cabinet upper body', bodyX, (tvTop + top) / 2, center, .36, top - tvTop, tv, white)
+    for (const [index, z] of [center - tv / 3, center, center + tv / 3].entries()) {
+      add('Living cabinet upper door ' + index, front, (tvTop + top) / 2, z, .026, top - tvTop - .06, tv / 3 - .02, white)
+      add('Living cabinet upper pull ' + index, front - .022, 2.22, z - .16, .018, .14, .025, metal)
+    }
+    // Three drawers under the TV; the space above them up to the TV stays empty.
+    add('Living cabinet drawer base', bodyX, (gapTop + .04) / 2, center, .36, gapTop - .04, tv, white)
+    for (const [index, z] of [center - tv / 3, center, center + tv / 3].entries()) {
+      add('Living cabinet drawer ' + index, front, (gapTop + .04) / 2, z, .026, gapTop - .10, tv / 3 - .02, white)
+      add('Living cabinet drawer pull ' + index, front - .022, .22, z - .16, .018, .03, .16, metal)
+    }
+    // 98-inch wall TV; the screen fixture is supplied by the compatibility rig.
+    add('Living TV body', 1.885, (tvBottom + tvTop) / 2, center, .055, tvTop - tvBottom, 2.18, dark)
+    this.model!.add(group)
+  }
+
+  private moveLivingSofa() {
+    const sofa = this.model?.getObjectByName('LivingLongSofa')
+    if (sofa) sofa.position.z -= .35
+  }
+
   // Move the complete garage module north to the pool's z-centre and turn it
   // 90° so the existing south-facing door now faces west.
   // The garage roof, car, door, sensor and driveway rotate/translate as one
@@ -667,16 +781,20 @@ export class HouseScene {
     this.sun.position.set(-Math.sin(day.azimuth) * reach, Math.sin(day.elevation) * 25 + .3, Math.cos(day.azimuth) * reach)
     const daylight = day.factor > 0 ? 1 : 0
     this.sun.intensity = (sunlightView ? daylight * (.4 + 4.2 * day.factor) : .2 + 2.9 * day.factor) * weather[state.weather].factor
-    this.sun.color.set(rainy ? '#bbcde3' : day.factor > .68 ? '#fff0da' : '#ffcf99')
+    const sunColor = sunColorAt(state.time, state.weather)
+    this.sun.color.copy(sunColor)
     const palette = skyPalettes[state.weather]
     const exposure = .62 + .38 * day.factor
     this.sky.set(palette.horizon).multiplyScalar(exposure)
+    const noon = THREE.MathUtils.clamp(1 - Math.abs(state.time - 12) / 6, 0, 1)
+    if (!rainy && state.weather !== 'overcast') this.sky.lerp(sunColor, (1 - noon) * .14)
     this.world.fog?.color.copy(this.sky)
-    this.skyDome.update(state.weather, this.sun.position, day.factor, this.elapsed)
+    this.skyDome.update(state.weather, this.sun.position, day.factor, this.elapsed, sunColor)
     this.groundMaterial.color.set(rainy ? '#b6c0b4' : '#ffffff')
     const environment = rainy || state.weather === 'overcast' ? this.overcastEnvironment : this.sunnyEnvironment
     if (environment) this.world.environment = environment
-    this.fill.color.set(rainy ? '#d1dfee' : '#f2f5ef')
+    this.fill.color.set(rainy ? '#cbd6e0' : state.weather === 'overcast' ? '#d6dde2' : '#f2f5ef')
+    if (!rainy && state.weather !== 'overcast') this.fill.color.lerp(new THREE.Color('#ffd2a0'), (1 - noon) * .26)
     const skyBake = sunlightView ? daylightBake[state.sunSeason] : 1
     this.fill.intensity = sunlightView
       ? (daylight ? (.85 + .25 * day.factor) * skyBake : .28)
@@ -767,6 +885,10 @@ export class HouseScene {
     tag.removeAttribute('data-comfort')
     tag.removeAttribute('title')
     tag.removeAttribute('aria-label')
+    if (layer === 'activity') {
+      tag.innerHTML = '<span>' + room.name + '</span>'
+      return
+    }
     tag.innerHTML = '<span>'+room.name+'</span><strong>'+formatValue+'</strong>'
     if (o.comparing) {
       tag.dataset.baseline = formatPrevious
@@ -775,6 +897,14 @@ export class HouseScene {
   }
 
   ageFeature(kind: string) {
+    if (kind === 'window1' || kind === 'window2') {
+      this.ageKind = null
+      this.apply(this.state)
+      this.ageFriendly?.showWindow(kind)
+      const label = kind === 'window1' ? '老人房1北窗' : '老人房2南窗'
+      this.go(kind === 'window1' ? 'room4Window' : 'room1Window')
+      return '已高亮' + label + ' · 窗台高度 0.90 m · 内开内倒 · 安全限位 100 mm'
+    }
     if (kind === 'routes' || kind === 'walker') {
       this.ageKind = null
       this.apply(this.state)

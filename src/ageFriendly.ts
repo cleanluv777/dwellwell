@@ -65,6 +65,8 @@ export class AgeFriendlyScene {
   readonly group = new THREE.Group()
   private readonly paths = new THREE.Group()
   private readonly walkers = new THREE.Group()
+  private readonly windowGroup = new THREE.Group()
+  private readonly windowLines: Record<string, THREE.LineSegments> = {}
   private readonly built: BuiltRoute[] = []
   private showWalkers = false
   private time = 0
@@ -74,8 +76,34 @@ export class AgeFriendlyScene {
     this.group.name = 'AgeFriendlyOverlay'
     this.paths.name = 'AgeFriendlyRoutes'
     this.walkers.name = 'AgeFriendlyWalkers'
-    this.group.add(this.paths, this.walkers)
+    this.windowGroup.name = 'AgeFriendlyWindows'
+    this.group.add(this.paths, this.walkers, this.windowGroup)
     this.group.visible = false
+    this.windowGroup.visible = false
+    const addWindow = (id: string, z: number) => {
+      const geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.42, 1.50, .10))
+      const line = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
+        color: 0xffc857, transparent: true, opacity: .95, depthTest: false, toneMapped: false,
+      }))
+      line.position.set(-5.125, 1.65, z)
+      line.renderOrder = 32
+      this.windowGroup.add(line)
+      this.windowLines[id] = line
+      // A small metal stay marks the 100 mm opening limiter.
+      const limiter = new THREE.Group()
+      limiter.name = 'WindowSafetyLimiter-' + id
+      const metal = new THREE.MeshStandardMaterial({ color: '#b9bdb7', metalness: .55, roughness: .35 })
+      const box = new THREE.Mesh(new THREE.BoxGeometry(.055, .18, .055), metal)
+      box.position.set(-4.43, 2.17, z + (z < 0 ? .055 : -.055))
+      limiter.add(box)
+      const cable = new THREE.Mesh(new THREE.BoxGeometry(.30, .012, .012), metal)
+      cable.position.set(-4.58, 2.25, z + (z < 0 ? .055 : -.055))
+      cable.rotation.y = .12
+      limiter.add(cable)
+      this.windowGroup.add(limiter)
+    }
+    addWindow('window1', -5.93)
+    addWindow('window2', 5.93)
     for (const spec of routes) {
       const found = route(spec.start, spec.end, tickRoute, 48000)
       const points = found ? [spec.start, ...found] : [spec.start, spec.end]
@@ -116,11 +144,21 @@ export class AgeFriendlyScene {
     this.showWalkers = walkers
     this.group.visible = true
     this.paths.visible = true
+    this.windowGroup.visible = false
     this.walkers.visible = walkers
     for (const item of this.built) {
       item.walker.visible = walkers
       ;(item.line.material as THREE.LineBasicMaterial).color.set(item.ok ? item.spec.color : 0xff4d4d)
     }
+  }
+
+  showWindow(id: 'window1' | 'window2') {
+    this.showWalkers = false
+    this.group.visible = true
+    this.paths.visible = false
+    this.walkers.visible = false
+    this.windowGroup.visible = true
+    for (const [name, line] of Object.entries(this.windowLines)) line.visible = name === id
   }
 
   hide() {

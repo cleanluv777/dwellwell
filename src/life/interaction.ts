@@ -3,7 +3,7 @@ import { space, type Player } from './model.ts'
 import type { State } from '../simulation.ts'
 
 export const labels:Record<string,string>={
-  SitIdle:'坐下',LeanBack:'靠坐休息',WatchTV:'观看电视',ReadBook:'阅读书籍',Sleep:'躺下休息',Dawn:'睡到次日 07:00',wake:'选择次日起床时间',takeBook:'拿起茶几上的书',returnBook:'把书放回茶几',bedLight:'开关床头灯',
+  SitIdle:'坐下',LeanBack:'靠坐休息',WatchTV:'观看电视',ReadBook:'阅读书籍',Sleep:'躺下休息',Dawn:'睡到次日 07:00',wake:'选择次日起床时间',takeBook:'拿起餐桌上的书',returnBook:'把书放回餐桌',bedLight:'开关床头灯',
   UseComputer:'使用电脑',Daily:'换日常装',Night:'换睡衣',Swimwear:'换泳装',PickUp:'取出食材',WashFood:'清洗食材',WashHands:'洗手',
   Cook:'烹饪',Eat:'坐下用餐',Shower:'淋浴',vent:'切换排风',hood:'切换油烟机',purifier:'切换空气净化',cooling:'切换空调',
   cooler:'目标温度 −1 °C',warmer:'目标温度 +1 °C',light:'开关灯光',dim:'调节亮度',tone:'切换色温',curtain:'开合窗帘',mode:'切换房间模式',
@@ -25,10 +25,10 @@ const panel=['light','dim','tone','curtain','mode']
 export const sites:Site[]=[
   site('front','入户门','EntryPivot','yard',1.20,-6.90,S,['entry','home','away']),
   site('back','入户门','EntryPivot','hall',1.20,-5.35,N,['entry','home','away']),
-  site('sofa','沙发 · 中座','Long_sofa_cushion001','living',-1.55,3.25,E,seat,-2.39,3.25,.63),
-  site('left','沙发 · 北座','Long_sofa_cushion','living',-1.55,2.60,E,seat,-2.39,2.60,.63),
-  site('right','沙发 · 南座','Long_sofa_cushion002','living',-1.55,3.90,E,seat,-2.39,3.90,.63),
-  site('book','电视柜上的书','TableBook','living',1.22,2.69,E,['takeBook','returnBook']),
+  site('sofa','沙发 · 中座','Long_sofa_cushion001','living',-1.55,2.90,E,seat,-2.39,2.90,.63),
+  site('left','沙发 · 北座','Long_sofa_cushion','living',-1.55,2.25,E,seat,-2.39,2.25,.63),
+  site('right','沙发 · 南座','Long_sofa_cushion002','living',-1.55,3.55,E,seat,-2.39,3.55,.63),
+  site('book','餐桌上的书','TableBook','dining',.95,-2.0,W,['takeBook','returnBook']),
   site('bedlight','主卧床头灯','PrimaryBedLamp','primary',6.15,4.85,E,['bedLight']),
   site('studyLight','儿童房床头灯','ChildBedLamp','study',4.78,-1.36,S,['bedLight']),
   site('chair','北侧阅读椅','North_armchair_cushion','living',-.55,1.87,S,['ReadBook','SitIdle','LeanBack'],-.55,1.16,.63),

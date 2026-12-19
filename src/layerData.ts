@@ -92,7 +92,7 @@ export const palettes = {
   temperature: ['#275bc9', '#40bede', '#9bdfa8', '#ffbf52', '#df4633'],
   humidity: ['#e7f7ed', '#80e1e2', '#30aacd', '#2867cc', '#333582'],
   particles: ['#8be0be', '#4aba9b', '#f4cf54', '#ee8139', '#9f419d'],
-  activity: ['#ffed9d', '#ffc546', '#ff782d', '#ee4130', '#b21345'],
+  activity: ['#ff8c00', '#f05a24', '#d62839', '#9d174d', '#5a1030'],
 }
 export const devices = {
   cooling: '客厅空调', cooking: '厨房烹饪', shower: '主卫淋浴', showerOld: '老人浴室淋浴',

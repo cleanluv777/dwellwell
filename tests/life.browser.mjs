@@ -214,13 +214,13 @@ repair('出生点到门、途中取消、绕障入座逐帧同步',async({enter,
   verify(cancelled,approachStart)
   for(const id of ['front','sofa']){
     if(id==='front')await place('front',{x:1.2,z:-7.6})
-    else await place('sofa',{x:-1.0,z:3.25})
+    else await place('sofa',{x:-1.0,z:2.9})
     await press('e');await read(()=>{framesLog.length=0});await press('1')
     await wait(()=>framesLog.some(f=>f.phase==='align'))
     const walk=await read(()=>framesLog.filter(f=>['approach','align'].includes(f.phase)))
-    verify(walk,id==='front'?[1.2,-7.6]:[-1.0,3.25])
+    verify(walk,id==='front'?[1.2,-7.6]:[-1.0,2.9])
     ok(walk.length>1&&walk[0].turns>=1)
-    eq(walk.at(-1).p,id==='front'?[1.2,-6.9]:[-1.55,3.25])
+    eq(walk.at(-1).p,id==='front'?[1.2,-6.9]:[-1.55,2.9])
     if(id==='front')await wait(()=>!inspectHome().life.behavior.job)
     else await wait(()=>inspectHome().life.p.rest?.action==='SitIdle')
   }

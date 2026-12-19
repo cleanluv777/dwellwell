@@ -88,6 +88,7 @@ test('恢复旧版温度面板的窗户与窗扇联动', async () => {
   await page.waitForFunction(() => !window.readEnhancements().state.kitchenWindowOpen)
   await page.click('#analysis [data-window="living"]')
   await page.waitForFunction(() => window.readEnhancements().state.windowOpen)
+  assert.equal(await page.evaluate(() => Boolean(window.readEnhancements().scene.model.getObjectByName('KitchenAC'))), true)
   await page.waitForFunction(() => window.readEnhancements().scene.windowSash.rotation.y < -0.8)
   await page.click('#analysis [data-window="living"]')
   await page.waitForFunction(() => !window.readEnhancements().state.windowOpen)
@@ -160,6 +161,7 @@ test('活动分析移除旧来源，按范本生成并支持重新生成', async
     ['全家', '老人1', '老人2', '成人', '儿童'])
   assert.equal(await page.locator('#analysis [data-source]').count(), 0)
   assert.equal(await page.locator('#life-summary, #clear-life').count(), 0)
+  assert.equal(await page.evaluate(() => document.querySelector('#room-labels [data-zone="living"] strong') === null), true)
   await page.click('[data-member="senior2"]')
   assert.match(await page.locator('#route-note').innerText(), /老人2路线/)
   await page.click('#regenerate-activity')
@@ -236,6 +238,7 @@ test('日照采光的时间与季节改变太阳方向和室内光影', async ()
   await page.waitForSelector('#field-time')
   const sunAt = () => page.evaluate(() => window.readEnhancements().scene.sun.position.toArray())
   const noon = await sunAt()
+  const noonColor = await page.evaluate(() => window.readEnhancements().scene.sun.color.toArray())
   await page.locator('#field-time').evaluate(el => {
     el.value = '9'
     el.dispatchEvent(new Event('input', { bubbles: true }))
@@ -243,6 +246,8 @@ test('日照采光的时间与季节改变太阳方向和室内光影', async ()
   await page.waitForFunction(() => window.readEnhancements().state.time === 9)
   const morning = await sunAt()
   assert.notDeepEqual(morning, noon)
+  const morningColor = await page.evaluate(() => window.readEnhancements().scene.sun.color.toArray())
+  assert.notDeepEqual(morningColor, noonColor)
   await page.click('[data-season="winter"]')
   await page.waitForFunction(() => window.readEnhancements().state.sunSeason === 'winter')
   const winter = await sunAt()
@@ -467,11 +472,20 @@ test('舒适页移除局部分析，平铺温度湿度并保留适老化板块',
   assert.deepEqual(await page.locator('#spatial-analysis [data-layer]').evaluateAll(buttons =>
     buttons.map(button => button.dataset.layer)),
     ['temperature', 'humidity', 'sunlight', 'airflow', 'particles', 'activity'])
-  assert.equal(await page.locator('#age-friendly [data-age]').count(), 6)
+  assert.equal(await page.locator('#age-friendly [data-age]').count(), 8)
+  assert.deepEqual(await page.evaluate(() => {
+    const model = window.readEnhancements().scene.model
+    return {
+      oldFeature: Boolean(model.getObjectByName('LivingEastFeature')),
+      cabinetWall: Boolean(model.getObjectByName('LivingCabinetWall')),
+      screenScale: model.getObjectByName('LivingScreen')?.scale.toArray(),
+    }
+  }), { oldFeature: false, cabinetWall: true, screenScale: [1.4, 1.506, 1] })
   await page.click('#spatial-analysis [data-layer="temperature"]')
   await page.waitForSelector('#field-outdoor-temp')
   assert.equal(await page.locator('#analysis [data-window]').count(), 10)
-  assert.equal(await page.locator('#analysis [data-ac]').count(), 33)
+  assert.equal(await page.locator('#analysis [data-ac]').count(), 36)
+  assert.equal(await page.locator('#analysis [data-ac="kitchen"]').count(), 3)
   assert.equal(await page.locator('#analysis [data-metric]').count(), 6)
   await page.click('[data-metric="humidity"]')
   await page.waitForSelector('#analysis [data-switch="shower"]')
@@ -487,6 +501,15 @@ test('舒适页移除局部分析，平铺温度湿度并保留适老化板块',
     await page.click(`[data-age="${kind}"]`)
     assert.match(await page.locator('#age-friendly-status').innerText(), label)
   }
+  for (const [kind, label] of [['window1', /老人房1北窗/], ['window2', /老人房2南窗/]]) {
+    await page.click(`[data-age="${kind}"]`)
+    const status = await page.locator('#age-friendly-status').innerText()
+    assert.match(status, label)
+    assert.match(status, /窗台高度 0\.90 m/)
+    assert.match(status, /内开内倒/)
+    assert.match(status, /安全限位 100 mm/)
+  }
+  assert.equal(await page.evaluate(() => window.readEnhancements().scene.ageFriendly.windowGroup.visible), true)
   await page.click('[data-age="walker"]')
   await page.waitForFunction(() => window.readEnhancements().scene.ageFriendly?.group.visible)
   assert.equal(await page.evaluate(() => window.readEnhancements().scene.view), 'plan')

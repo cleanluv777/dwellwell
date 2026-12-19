@@ -145,10 +145,12 @@ const controls = {
         <button type="button" data-age="sliding">平移门</button>
         <button type="button" data-age="grab">安全抓杆</button>
         <button type="button" data-age="rounded">圆角家具</button>
+        <button type="button" data-age="window1">老人房1窗户</button>
+        <button type="button" data-age="window2">老人房2窗户</button>
         <button type="button" data-age="routes">无障碍路线</button>
         <button type="button" data-age="walker">助行器检查</button>
       </div>
-      <p class="weather-note" id="age-friendly-note">查看老人浴室淋浴座椅、老人房卫生间平移门、安全抓杆、圆角家具，以及从两间老人房到共享老人浴室的无障碍路线。</p>
+      <p class="weather-note" id="age-friendly-note">查看老人浴室淋浴座椅、老人房卫生间平移门、安全抓杆、圆角家具、两间老人房窗户，以及从两间老人房到共享老人浴室的无障碍路线。</p>
     </section>`,
   green: () => `
     <section class="panel-section generation-controls">
@@ -952,7 +954,7 @@ function events() {
     if (button.dataset.age) {
       const status = scene.ageFeature(button.dataset.age)
       readout('age-friendly-status', status)
-      const views: Record<string, string> = { seat: 'oldbath', sliding: 'room4', grab: 'oldbath', rounded: 'room4' }
+      const views: Record<string, string> = { seat: 'oldbath', sliding: 'room4', grab: 'oldbath', rounded: 'room4', window1: 'room4Window', window2: 'room1Window' }
       setView(button.dataset.age === 'routes' || button.dataset.age === 'walker' ? 'plan' : views[button.dataset.age] ?? 'overview')
       return
     }

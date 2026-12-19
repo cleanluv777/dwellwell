@@ -135,7 +135,7 @@ test('同一时刻晴阴对比：晴天多发，阴天补电更多', () => {
   assert.equal(initialState().windowOpen, true)
 })
 
-test('室外温度分档联动十扇窗和十一台空调，餐厅空调冷档关闭，同一档内保留手动状态', () => {
+test('室外温度分档联动十扇窗和十二台空调，餐厅空调冷档关闭，同一档内保留手动状态', () => {
   const s = initialState()
   assert.equal(s.outdoorTemp, 24)
   assert.ok(Object.values(s.windows).every(Boolean))

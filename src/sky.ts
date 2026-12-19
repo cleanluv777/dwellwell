@@ -102,7 +102,7 @@ export class SkyDome {
     this.mesh.renderOrder = -1000
   }
 
-  update(weather: Weather, sunDirection: THREE.Vector3, daylight: number, seconds: number) {
+  update(weather: Weather, sunDirection: THREE.Vector3, daylight: number, seconds: number, sunColor?: THREE.Color) {
     const palette = skyPalettes[weather]
     const exposure = .62 + .38 * daylight
     const u = this.material.uniforms
@@ -115,6 +115,7 @@ export class SkyDome {
     u.uCloudOpacity.value = palette.opacity
     u.uSunStrength.value = palette.sun * daylight
     ;(u.uSunDirection.value as THREE.Vector3).copy(this.sun.copy(sunDirection).normalize())
+    if (sunColor) (u.uSunColor.value as THREE.Color).copy(sunColor)
     u.uTime.value = seconds
   }
 
