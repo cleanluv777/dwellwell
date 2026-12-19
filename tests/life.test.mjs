@@ -167,14 +167,15 @@ test('自动返岸按 60 Hz 绕过台阶，低体力远游可中断并继续，�
 test('家庭预设、尚未载入、空记录和跨日的玩家热力各自独立',()=>{
   const {p,s}=setup(),o=layerDefaults()
   const field=(source,room=rooms[0])=>roomField(room,'activity',scenario(s,{...o,source},1))
-  eq(field('family').total,404)
+  const familyTotal=field('family').total
+  ok(familyTotal>0)
   for(const source of ['today','all'])for(const room of rooms){
     eq(field(source,room).total,0);eq(field(source,room).sample(0,2),0)
   }
   o.logs=p
   eq(field('today').total,0)
   p.x=0;p.z=2;p.minute=1439;advance(p,s,3,'Idle')
-  eq(field('today').total,120);eq(field('all').total,180);eq(field('family').total,404)
+  eq(field('today').total,120);eq(field('all').total,180);eq(field('family').total,familyTotal)
 })
 
 test('损坏的队列、累计值、轨迹、设备及持续动作均在应用前拒绝',()=>{

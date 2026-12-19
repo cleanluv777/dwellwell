@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { layers, rooms, standardSource, sunlight, weather, type State } from './simulation'
-import { activityPlayback, activityRoute, family, layerDefaults, palettes, roomField, scenario, temperatureRange,
+import { activityPlayback, activityRoute, family, layerDefaults, palettes, roomField, scenario,
   type Member, type Metric, type Scenario, type Room } from './layerData'
 
 const floorVertex = `
@@ -83,17 +83,7 @@ function roomSurface(room: Room) {
     palettes[layer].forEach((c,i)=>uniforms.ramp.value[i].set(c).convertLinearToSRGB())
     const value = layer==='activity' ? field.total : sum/(width*height)
     const previousValue = oldSum/(width*height)
-    const temperature = layer==='temperature' ? temperatureRange(room, current) : undefined
-    if (temperature) {
-      temperature[0] = Math.min(temperature[0], value)
-      temperature[1] = Math.max(temperature[1], value)
-    }
-    const previousTemperature = layer==='temperature' && previous ? temperatureRange(room, previous) : undefined
-    if (previousTemperature) {
-      previousTemperature[0] = Math.min(previousTemperature[0], previousValue)
-      previousTemperature[1] = Math.max(previousTemperature[1], previousValue)
-    }
-    return { value, previous: previousValue, peak, field, reference, temperatureRange: temperature, previousRange: previousTemperature }
+    return { value, previous: previousValue, peak, field, reference }
   }
   return {room,mesh,uniforms,fill}
 }
@@ -281,7 +271,21 @@ export class LayerScene {
     const sample = this.activeRoute.sample(at)
     return { member: this.activeRoute.member, progress: at / this.activeRoute.loop,
       room: sample.room, seconds: sample.seconds, moving: sample.moving,
+      time: sample.time,
       paused: this.activityPaused, speed: this.activitySpeed }
+  }
+
+  refreshActivity() {
+    for (const route of this.routes.values()) this.group.remove(route.group)
+    this.routes.clear()
+    this.activeRoute = undefined
+    this.key = ''
+    this.reference = undefined
+    for (const member of Object.keys(family) as Member[]) {
+      const route = new ActivityRoute(member)
+      this.routes.set(member, route)
+      this.group.add(route.group)
+    }
   }
 
   get activitySpeedValue() {

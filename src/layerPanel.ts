@@ -1,9 +1,7 @@
-import { labels as actionNames } from './life/interaction'
-import { devices, family, layerDefaults, palettes, type Metric, type Options, type Switch } from './layerData'
-import { acIds, acMode, acUnits, airflowDoors, airflowMechanical, formatTime, layers, roomWindows, rooms, setAcMode, setOutdoorTemperature,
+import { devices, family, layerDefaults, palettes, regenerateActivity, type Metric, type Options, type Switch } from './layerData'
+import { acIds, acMode, acUnits, airflowDoors, airflowMechanical, formatTime, layers, roomWindows, rooms, setAcMode, setOutdoorTemperature, setWindowState,
   solarPosition, standardStates, sunSeasons, ventilation, weather, windowIds, windowState,
   type AcId, type AcMode, type EnvironmentDevice, type Layer, type State, type SunSeason, type WindowId } from './simulation'
-import { climateReference, comfortLabels, comfortStatus, formatTemperatureRange, standardReference, temperatureRangeNote } from './thermalAssumptions'
 import type { LayerScene } from './layerScene'
 
 const el = (id:string) => document.getElementById(id)!
@@ -13,10 +11,10 @@ const toggles:Record<Metric,Switch[]> = {
 const notes = {
   sunlight: '拖动时间滑块改变太阳高度角和方位角；选择春分/夏至/秋分/冬至观察广州不同季节的室内直射光斑与阴影。',
   airflow: '全屋粒子显示空气从门窗进入、在房间之间流动并从另一侧或排风设备排出的路径。青色为室外自然进风，橙色为机械排风，紫色为空调送风，黄色为热压上升气流。',
-  temperature: '设置室外温度，观察低温、适宜和高温三档的窗与空调默认联动；也可以单独开关每扇窗和每台空调。数值为参数灵敏度范围，用于粗略舒适判断，不是统计置信区间；边框颜色表示舒适、临界、偏冷、偏热。',
-  humidity: '主卫淋浴与老人浴室淋浴可分别或同时打开，观察相应房间水雾。再开启排风；需要比较开窗时可回到局部分析使用客厅/厨房两扇窗。',
-  particles: '粒子密度表示相对浓度。开启烹饪，再试试油烟机、客厅净化；需要开窗换气时可回到局部分析使用客厅/厨房两扇窗。',
-  activity: '颜色越深，停留越集中。标签显示房间累计时长，未停留的房间留空。',
+  temperature: '设置室外温度，观察低温、适宜和高温三档的窗与空调默认联动；也可以单独开关每扇窗和每台空调。',
+  humidity: '主卫淋浴与老人浴室淋浴可分别或同时打开，观察相应房间水雾。再开启排风，或打开任意房间的窗户比较室内外空气。',
+  particles: '粒子密度表示相对浓度。开启烹饪，再试试油烟机、客厅净化和开窗换气。',
+  activity: '按老人、儿童、成人的日常范本随机生成一天。颜色越深，停留越集中；选择成员后可回放其路线与时刻。',
 }
 const name = {sunlight:'日照采光', airflow:'全屋气流', temperature:'室内温度', humidity:'相对湿度', particles:'PM2.5 浓度', activity:'活动热力'}
 const icons = {
@@ -31,6 +29,8 @@ const choices = (key:string, pairs:string[][]) => '<div class="segmented">'+pair
   '<button data-'+key+'="'+value+'">'+label+'</button>').join('')+'</div>'
 const toggle = (key:string,label:string) => '<button aria-label="'+label+'" data-switch="'+key+'">'+label+'</button>'
 const pill = (key:string,label:string) => '<button type="button" role="switch" aria-label="'+label+'" class="pill-switch" data-switch="'+key+'"><span>'+label+'</span><i aria-hidden="true"></i></button>'
+const windowSwitch = (id:WindowId) => '<button type="button" role="switch" class="pill-switch" data-window="'+id+'" aria-pressed="false"><span>'+roomWindows[id].label+'</span><i aria-hidden="true"></i></button>'
+const windowSet = (layer:Metric) => layer==='particles' ? (['living','kitchen'] as WindowId[]) : windowIds
 const acModeLabel:Record<AcMode,string> = { off:'关闭', cool:'制冷', heat:'制热' }
 const acButtons = (state:State) => '<div class="switch-group ac-group"><h3>空调</h3><div class="ac-rows">'
   + acIds.map(id => '<div class="ac-row"><span>'+acUnits[id].label+'</span><div class="segmented ac-modes" role="group" aria-label="'+acUnits[id].label+'">'
@@ -56,10 +56,10 @@ function sunControls(state:State) {
   const time = formatTime(state.time)
   return `
     <div class="field-heading"><span><svg viewBox="0 0 24 24" aria-hidden="true">${icons.sunlight}</svg></span>
-      <div><small>空间分析 · 模拟</small><h1>${name.sunlight}</h1></div>
+      <div><small>环境分析 · 模拟</small><h1>${name.sunlight}</h1></div>
       <button id="close-field" aria-label="关闭图层">×</button></div>
     <section class="panel-section field-actions">
-      ${choices('metric',[['sunlight','采光'],['airflow','气流'],['particles','PM2.5'],['activity','活动']])}
+      ${choices('metric',[['temperature','温度'],['humidity','湿度'],['sunlight','采光'],['airflow','全屋气流'],['particles','PM2.5'],['activity','活动']])}
       <p>${notes.sunlight}</p>
       <div class="section-label"><label for="field-time">时间</label><output id="field-clock">${time}</output></div>
       <input id="field-time" type="range" min="6" max="18" step=".1" value="${state.time}">
@@ -91,10 +91,10 @@ function airflowControls(state:State) {
   const doorIds = Object.keys(airflowDoors) as (keyof typeof airflowDoors)[]
   return `
     <div class="field-heading"><span><svg viewBox="0 0 24 24" aria-hidden="true">${icons.airflow}</svg></span>
-      <div><small>空间分析 · 实时</small><h1>${name.airflow}</h1></div>
+      <div><small>环境分析 · 实时</small><h1>${name.airflow}</h1></div>
       <button id="close-field" aria-label="关闭图层">×</button></div>
     <section class="panel-section field-actions">
-      ${choices('metric',[['sunlight','采光'],['airflow','气流'],['particles','PM2.5'],['activity','活动']])}
+      ${choices('metric',[['temperature','温度'],['humidity','湿度'],['sunlight','采光'],['airflow','全屋气流'],['particles','PM2.5'],['activity','活动']])}
       <p>${notes.airflow}</p>
       <div class="sun-legend airflow-legend" aria-label="气流颜色图例">
         <span><i class="air-swatch wind"></i>室外进风</span>
@@ -150,6 +150,8 @@ function controls(layer:Metric,o:Options,detailed:boolean,state:State) {
     ${layer==='temperature'?outdoorControl(state)+acButtons(state):''}
     <div class="switch-group"><h3>设备</h3>
       <div class="switches">${toggles[layer].map(key=>pill(key,devices[key])).join('')}</div></div>
+    <div class="switch-group"><h3>窗户</h3>
+      <div class="window-switches">${windowSet(layer).map(windowSwitch).join('')}</div></div>
     <p id="field-windows" class="weather-note"></p>
     <div class="section-label"><label for="field-time">日照与天气</label><output id="field-clock"></output></div>
     <input id="field-time" type="range" min="6" max="18" step=".1" value="12">
@@ -158,13 +160,14 @@ function controls(layer:Metric,o:Options,detailed:boolean,state:State) {
     <p id="compare-note" hidden>左侧保留此刻的数值，调整参数后拖动分界线比较。对比时隐藏粒子。</p>` : `
     <p class="weather-note" id="standard-state">${standardLine(state)}</p>
     ${choices('sky',Object.entries(weather).map(([key,v])=>[key,v.label]))}
-    <p class="weather-note">总览图层按标准状态计算，不读取当前开关；需要逐个开窗/开淋浴并看详细数据，请到“舒适”页的空间分析。</p>`
+    <p class="weather-note">总览图层按标准状态计算，不读取当前开关；需要逐个开窗/开淋浴并看详细数据，请到“舒适”页的分析。</p>`
   const members = activity ? choices('member', [['all','全家'], ...Object.entries(family)]) : ''
   const route = activity ? `
     <div class="route-controls">
       <div class="route-actions">
         <button id="play-route" type="button" class="wide-secondary" aria-pressed="false">回放路线</button>
         <button id="pause-route" type="button" class="wide-secondary" aria-pressed="false" disabled>暂停回放</button>
+        <button id="regenerate-activity" type="button" class="wide-secondary">重新生成一天</button>
       </div>
       <div class="route-speed">
         <span>回放速度</span>
@@ -175,19 +178,17 @@ function controls(layer:Metric,o:Options,detailed:boolean,state:State) {
       <p id="route-note"></p>
     </div>` : ''
   const method = activity
-    ? '热点按同一房间内的模拟停留秒数加权，距离越远，权重越低。局部色标上限为 180 秒。房间时长按所选成员的停留记录累加，占比按所选成员在全屋的总时长计算。'
-    : '各房间用示例值和局部高斯分布估计。客厅、餐厅和厨房之间没有完整隔断，温度层按一个开放空间共享基准，烹饪、窗边日照和空调只在共享基准上形成局部梯度。'
-      + (layer === 'temperature' ? temperatureRangeNote + ' ' + climateReference + ' ' + standardReference : '')
-      + '标签取区域采样均值，色标两端封顶。任一房间开窗都会把室外空气混入该房间；客厅与厨房同时开窗时还会形成双窗对流。等值线间距 '
+    ? '按日常作息范本为两位老人、成人和儿童生成一天；出门时间与路线在范本基础上随机变化。热力按房间停留时长累积，路线按时间顺序回放。'
+    : '各房间用示例值和局部高斯分布估计。标签取区域采样均值，色标两端封顶。任一房间开窗都会把室外空气混入该房间；客厅与厨房同时开窗时还会形成双窗对流。等值线间距 '
       + ({temperature:'1 °C',humidity:'5 个百分点',particles:'6 µg/m³'}[layer]) + '。' + standardMethod()
   return `
     <div class="field-heading"><span><svg viewBox="0 0 24 24" aria-hidden="true">${icons[layer]}</svg></span>
-      <div><small>空间分析 · ${standard ? '标准状态' : '模拟'}</small><h1>${name[layer]}</h1></div>
+      <div><small>环境分析 · ${standard ? '标准状态' : '模拟'}</small><h1>${name[layer]}</h1></div>
       <button id="close-field" aria-label="关闭图层">×</button></div>
     <section class="panel-section field-actions">
-      ${choices('metric',[['sunlight','采光'],['airflow','气流'],['particles','PM2.5'],['activity','活动']])}
+      ${choices('metric',[['temperature','温度'],['humidity','湿度'],['sunlight','采光'],['airflow','全屋气流'],['particles','PM2.5'],['activity','活动']])}
       <p>${notes[layer]}</p>
-      ${env}${activity?choices('source',[['family','家庭预设'],['today','玩家今天'],['all','生活累计']])+'<div id="activity-family">'+members+'</div><p id="life-summary"></p><button class="wide-secondary" id="clear-life">清除本次生活全部轨迹与统计</button>':''}${route}
+      ${env}${activity?members:''}${route}
     </section>
     <section class="panel-section field-view">
       <div class="section-label"><h2>观察视角</h2><span id="field-unit"></span></div>
@@ -261,6 +262,9 @@ export class LayerPanel {
           state.airflow.doors[id as keyof typeof airflowDoors] = open
         })
       }
+      if (d.window) {
+        setWindowState(state, d.window as WindowId)
+      }
       if (d.ac && d.acMode) {
         setAcMode(state, d.ac as AcId, d.acMode as AcMode)
         state.preset = null
@@ -276,6 +280,12 @@ export class LayerPanel {
       }
       switch (button.id) {
         case 'close-field': return select('none')
+        case 'regenerate-activity':
+          regenerateActivity(Math.floor(Math.random() * 1_000_000) + 1)
+          this.field.refreshActivity()
+          o.member = 'all'
+          refresh()
+          break
         case 'compare-field': o.comparing = !o.comparing; o.split = 50; break
         case 'play-route':
           if (o.member !== 'all') {
@@ -376,6 +386,7 @@ export class LayerPanel {
     const room = rooms.find(candidate => candidate.id === status.room)?.name ?? '房间'
     el('route-status').textContent = (status.paused ? '已暂停 · ' : '')
       + (status.moving ? '前往 ' + room : '当前 ' + room + ' · 停留 ' + Math.round(status.seconds) + ' 秒')
+      + (status.time !== undefined ? ' · ' + formatTime(status.time / 60) : '')
     el('route-note').textContent = family[status.member] + '路线 · 圆环越大停留越久 · ' + status.speed + '× 循环播放'
   }
 
@@ -446,7 +457,8 @@ export class LayerPanel {
       this.history = []
       this.root.innerHTML = controls(layer,o,detailed,s)
       this.root.style.setProperty('--accent',({sunlight:'#bd7a1e',temperature:'#b75b25',humidity:'#226ca4',particles:'#19755d',activity:'#a55913'})[layer])
-      this.legend.innerHTML = '<b>'+label+' · '+(detailed?'模拟':'标准状态')+'</b><div class="color-ramp"></div><div class="range-labels"><span>'+min+' '+unit+'</span><span>'+max+'+ '+unit+'</span></div>'
+      const maxLabel = layer === 'activity' ? '≥ 20 小时' : max + '+ ' + unit
+      this.legend.innerHTML = '<b>'+label+' · '+(detailed?'模拟':'标准状态')+'</b><div class="color-ramp"></div><div class="range-labels"><span>'+min+' '+unit+'</span><span>'+maxLabel+'</span></div>'
       this.legend.querySelector<HTMLElement>('.color-ramp')!.style.background = 'linear-gradient(to right,'+palettes[layer].join(',')+')'
     }
     for (const [key,value] of Object.entries({metric:layer,source:o.source,member:o.member,sky:s.weather,perspective:view,zone:o.focus})) {
@@ -463,18 +475,15 @@ export class LayerPanel {
     this.root.querySelectorAll<HTMLButtonElement>('[data-ac]').forEach(b=>{
       b.setAttribute('aria-pressed', String(acMode(s, b.dataset.ac as AcId) === b.dataset.acMode))
     })
+    this.root.querySelectorAll<HTMLButtonElement>('[data-window]').forEach(b=>{
+      const open = windowState(s, b.dataset.window as WindowId)
+      b.setAttribute('aria-pressed', String(open))
+      b.setAttribute('aria-checked', String(open))
+    })
     const outdoorValue = document.getElementById('field-outdoor-temp-value')
     if (outdoorValue) outdoorValue.textContent = s.outdoorTemp.toFixed(0) + ' °C'
     const outdoorInput = document.getElementById('field-outdoor-temp') as HTMLInputElement | null
     if (outdoorInput) outdoorInput.valueAsNumber = s.outdoorTemp
-    if(activity){
-      const h=o.source==='family'?undefined:o.logs?.[o.source]
-      el('activity-family').hidden=o.source!=='family'
-      el('clear-life').hidden=!h
-      el('life-summary').textContent=o.source==='family'?'':h?
-        Object.entries(h.actions).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([id,t])=>(actionNames[id]??'活动')+' '+(t/60).toFixed(1)+' 分').join(' · ')||'暂无活动':
-        '尚未载入生活记录，请先进入模拟生活。' // 按秒数排序展示前六项，用分钟显示。
-    }
     if (!activity && detailed) {
       const compare = document.getElementById('compare-field') as HTMLButtonElement | null
       if (compare) {
@@ -514,10 +523,8 @@ export class LayerPanel {
     for (const [i,room] of rooms.entries()) {
       const d = data.get(room.id)!
       const row = this.root.querySelector<HTMLElement>('[data-zone="'+room.id+'"]')!
-      const range = layer==='temperature' ? d.temperatureRange : undefined
-      const previousRange = layer==='temperature' ? d.previousRange : undefined
-      const numberText = range ? formatTemperatureRange(range, '') : d.value.toFixed(precision)
-      const previousText = previousRange ? formatTemperatureRange(previousRange, '') : d.previous.toFixed(precision)
+      const numberText = d.value.toFixed(precision)
+      const previousText = d.previous.toFixed(precision)
       row.querySelector('b')!.textContent = (o.comparing ? previousText+' → ':'')+numberText+' '+unit
       if (activity) row.style.order = String(-d.value)
       const bar = row.querySelector('i')!
@@ -525,13 +532,11 @@ export class LayerPanel {
       if (room.id!==selected) continue
       if (activity) {
         const share = total ? Math.round(100 * d.value / total) : 0
-        const who = o.source!=='family'?'玩家室内':o.member === 'all' ? '全家' : family[o.member]
+        const who = o.member === 'all' ? '全家' : family[o.member]
         el('field-detail').innerHTML = '<b>'+room.name+' · '+d.value.toFixed(0)+' 秒</b><span>占'+who+'总时长 '+share+'%</span>'
         continue
       }
-      const text = range
-        ? '范围 '+formatTemperatureRange(range)+' · '+comfortLabels[comfortStatus(range)]+' · 均值 '+d.value.toFixed(precision)+' · 峰值 '+d.peak.toFixed(precision)+' '+unit
-        : '均值 '+d.value.toFixed(precision)+' · 峰值 '+d.peak.toFixed(precision)+' '+unit
+      const text = '均值 '+d.value.toFixed(precision)+' · 峰值 '+d.peak.toFixed(precision)+' '+unit
       const series = this.history.length > 1 ? this.history.map((v,j)=> (3+194*j/(this.history.length-1))+','+(31-28*Math.min(1,v[i]/48))).join(' ') : ''
       el('field-detail').innerHTML = '<b>'+room.name+'</b>　'+text+
         (this.history.length>1?'<svg viewBox="0 0 200 34" aria-label="最近各次调整的房间均值"><polyline points="'+series+'" fill="none" stroke="currentColor" stroke-width="2"/></svg>最近 '+this.history.length+' 次模拟读数':'')

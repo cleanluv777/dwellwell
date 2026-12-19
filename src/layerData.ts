@@ -1,25 +1,46 @@
 import type { History } from './life/model'
 import house from './house.json' with { type: 'json' }
 import { acIds, acMode, rooms, windowIds, windowState, type Layer, type State } from './simulation.ts'
-import { temperatureIdentity, temperatureVariants, type TemperatureVariant } from './thermalAssumptions.ts'
+import { generateActivity } from './activityPlan.ts'
 
 export type Metric = Exclude<Layer, 'none' | 'sunlight' | 'airflow'>
 export type Room = typeof house.rooms[number]
-export const family = { senior: '老人', adult: '成人', child: '儿童' }
+export const family = { senior: '老人1', senior2: '老人2', adult: '成人', child: '儿童' }
 export type Member = keyof typeof family
-export interface ActivityStop { x: number; z: number; seconds: number; room: string }
+export interface ActivityStop { x: number; z: number; seconds: number; room: string; time?: number }
 export interface PlaybackSample {
-  index: number; x: number; z: number; room: string; seconds: number
+  index: number; x: number; z: number; room: string; seconds: number; time?: number
   progress: number; moving: boolean
 }
 export const activitySpeed = 16
 export const activityPause = .8
+let activityEntries = generateActivity(1)
+let activitySamples = samplesFor(activityEntries)
+function samplesFor(entries: ReturnType<typeof generateActivity>) {
+  return entries.flatMap(({resident, points}) => points.map(([x, z, seconds]) => ({
+    x, z, seconds, resident, room: nearestRoom(x, z),
+  })))
+}
+
+function nearestRoom(x: number, z: number) {
+  const inside = house.rooms.find(({bounds: [a,b,c,d]}) => x >= a && x <= c && z >= b && z <= d)
+  if (inside) return inside.id
+  let id = '', best = Infinity
+  for (const room of house.rooms) {
+    const [a,b,c,d] = room.bounds
+    const dx = x < a ? a - x : x > c ? x - c : 0
+    const dz = z < b ? b - z : z > d ? z - d : 0
+    const distance = dx * dx + dz * dz
+    if (distance < best) { best = distance; id = room.id }
+  }
+  return id
+}
 
 export function activityRoute(member: Member): ActivityStop[] {
-  const entry = house.activity.find(({ resident }) => resident === member)
-  return entry ? entry.points.map(([x, z, seconds]) => ({
-    x, z, seconds,
-    room: house.rooms.find(({ bounds: [a, b, c, d] }) => x >= a && x <= c && z >= b && z <= d)?.id ?? '',
+  const entry = activityEntries.find(({ resident }) => resident === member)
+  return entry ? entry.points.map(([x, z, seconds, time]) => ({
+    x, z, seconds, time,
+    room: nearestRoom(x, z),
   })) : []
 }
 
@@ -51,16 +72,17 @@ export function activityPlayback(route: ActivityStop[], speed = activitySpeed) {
       const local = Math.max(0, (elapsed - leg.start) / leg.duration)
       if (leg.kind === 'dwell') {
         return { index: leg.index, x: stop.x, z: stop.z, room: stop.room, seconds: stop.seconds,
-          progress: elapsed / loop, moving: false }
+          time: stop.time, progress: elapsed / loop, moving: false }
       }
       const next = route[leg.index + 1]
       const mix = local * local * (3 - 2 * local)
       return { index: Math.min(routeEnd, leg.index + 1), x: stop.x + (next.x - stop.x) * mix,
         z: stop.z + (next.z - stop.z) * mix, room: next.room, seconds: next.seconds,
+        time: stop.time !== undefined && next.time !== undefined ? stop.time + (next.time - stop.time) * mix : next.time,
         progress: elapsed / loop, moving: true }
     }
     const stop = route[routeEnd]
-    return { index: routeEnd, x: stop.x, z: stop.z, room: stop.room, seconds: stop.seconds,
+    return { index: routeEnd, x: stop.x, z: stop.z, room: stop.room, seconds: stop.seconds, time: stop.time,
       progress: elapsed / loop, moving: false }
   }
   return { legs, total, loop, totalDwell, sample }
@@ -86,15 +108,12 @@ export function layerDefaults() {
   }
 }
 export type Options = ReturnType<typeof layerDefaults>
-// Each sample contributes only within its own room, independent of recording order.
-const samples = house.activity.flatMap(({resident, points}) =>
-  points.map(([x, z, seconds]) => ({
-    x, z, seconds, resident,
-    room: house.rooms.find(({bounds: [a,b,c,d]}) => x >= a && x <= c && z >= b && z <= d)!.id,
-  })),
-)
+export function regenerateActivity(seed: number) {
+  activityEntries = generateActivity(seed)
+  activitySamples = samplesFor(activityEntries)
+}
 export function roomStops(id: string, member: Options['member']) {
-  return samples.filter(p => p.room === id && (member === 'all' || member === p.resident))
+  return activitySamples.filter(p => p.room === id && (member === 'all' || member === p.resident))
 }
 
 export function scenario(s: State, options: Options, sun: number) {
@@ -120,29 +139,8 @@ export function scenario(s: State, options: Options, sun: number) {
 }
 export type Scenario = ReturnType<typeof scenario>
 type Source = [number, number, number, number, number]
-const openPlan = new Set(['living','dining','kitchen'])
-
-// 客餐厅和厨房之间没有完整隔断，三者共用同一个温度基准；局部热源和
-// 空调只在共享基准上叠加分布差异，避免开放空间被误算成三个独立房间。
-function openPlanTemperature(s: Scenario, variant: TemperatureVariant = temperatureIdentity) {
-  const bases = ['living','dining','kitchen'].map(id => {
-    const room = rooms.find(r => r.id === id)!
-    const base = room.environment[0] - (1-s.sun)*1.9 - Math.min(s.rain,1.5)*.72
-    const cross = s.windowOpen && s.kitchenWindowOpen
-    const vent = id === 'living' ? (s.windowOpen ? (cross ? .5 : .4) : 0)
-      : id === 'kitchen' ? (s.kitchenWindowOpen ? (cross ? .46 : .36) : 0)
-      : (s.windowOpen || s.kitchenWindowOpen) ? (cross ? .26 : .16) : 0
-    return base + (s.outdoor.temperature - base) * vent * variant.vent
-  })
-  const mode = s.ac as Record<string,string> | undefined
-  const ac = (id: 'living'|'dining') => (mode?.[id] === 'cool' ? (id === 'living' ? -1.2 : -1.5)
-    : mode?.[id] === 'heat' ? (id === 'living' ? 1.2 : 1.6) : 0) * variant.load
-  const sun = (3.6 * s.sun - 1.2 * Math.min(s.rain, 1)) * variant.solar
-  return bases.reduce((sum, value) => sum + value, 0) / bases.length + variant.base
-    + ac('living') + ac('dining') + sun * 2 / 3
-}
 // Build each room independently. A gaussian never leaks through a neighbouring wall.
-export function roomField(room: Room, layer: Metric, s: Scenario, variant: TemperatureVariant = temperatureIdentity) {
+export function roomField(room: Room, layer: Metric, s: Scenario) {
   const { id, environment: [temp,humidity,pm] } = room
   const sources: Source[] = []
   let base = 0, total = 0
@@ -171,23 +169,18 @@ export function roomField(room: Room, layer: Metric, s: Scenario, variant: Tempe
       sources.push([p.x,p.z,p.seconds,.68,.68])
     }
   } else if (layer === 'temperature') {
-    if (openPlan.has(id)) {
-      base = openPlanTemperature(s, variant)
-    } else {
-      base = temp - (1-s.sun)*1.9 - Math.min(s.rain,1.5)*.72
-      base += (s.outdoor.temperature - base) * vent * variant.vent
-      base += variant.base
-    }
+    base = temp - (1-s.sun)*1.9 - Math.min(s.rain,1.5)*.72
+    base += (s.outdoor.temperature - base) * vent
     if (windowSource) sources.push([windowSource.x + (s.time-12)*.15, windowSource.z,
-      ((id === 'study' ? 1.55 : 3.6)*s.sun - 1.2*Math.min(s.rain,1)) * (openPlan.has(id) ? .15 : 1) * variant.solar,1.7,1.13])
-    if (kitchen) sources.push([-2.2,-5.2,(cooking?4.5:.12) * variant.load,1.21,1.06])
-    if (!openPlan.has(id) && ac === 'cool') base -= (lounge ? 1.2 : 1.5) * variant.load
-    if (!openPlan.has(id) && ac === 'heat') base += (lounge ? 1.2 : 1.6) * variant.load
-    if (lounge && ac === 'cool') sources.push([-2.3,3.4,-4.1 * variant.load,2.65,1.65])
-    if (id === 'dining' && ac === 'cool') sources.push([-.6,-3.05,-2.4 * variant.load,1.5,1.1])
-    if (id === 'dining' && ac === 'heat') sources.push([-.6,-3.05,2.4 * variant.load,1.5,1.1])
-    if (bath && s.shower) sources.push([5.2,.1,3 * variant.load,1.5,1.5])
-    if (oldbath && s.showerOld) sources.push([-4.1,-.7,3 * variant.load,1.5,1.5])
+      (id === 'study' ? 1.55 : 3.6)*s.sun - 1.2*Math.min(s.rain,1),1.7,1.13])
+    if (kitchen) sources.push([-2.2,-5.2,cooking?6.7:2.5,1.21,1.06])
+    if (ac === 'cool') base -= lounge ? 1.2 : 1.5
+    if (ac === 'heat') base += lounge ? 1.2 : 1.6
+    if (lounge && ac === 'cool') sources.push([-2.3,3.4,-4.1,2.65,1.65])
+    if (id === 'dining' && ac === 'cool') sources.push([-.6,-3.05,-2.4,1.5,1.1])
+    if (id === 'dining' && ac === 'heat') sources.push([-.6,-3.05,2.4,1.5,1.1])
+    if (bath && s.shower) sources.push([5.2,.1,3,1.5,1.5])
+    if (oldbath && s.showerOld) sources.push([-4.1,-.7,3,1.5,1.5])
   } else if (layer === 'humidity') {
     base = humidity + (1-s.sun)*3 + Math.min(s.rain,2)*4.5
     base += (s.outdoor.humidity - base) * vent
@@ -225,23 +218,4 @@ export function roomField(room: Room, layer: Metric, s: Scenario, variant: Tempe
     return Math.max(0, layer === 'humidity' ? Math.min(100,value) : value)
   }
   return { sample, total }
-}
-
-// A label-range estimate for the 2D temperature layer.  It samples the model on
-// a small grid for each conservative parameter variant; it is deliberately a
-// sensitivity band, not a statistical confidence interval.  The current field
-// mean is merged into the result by the renderer so the label never excludes
-// the value shown by the field.
-export function temperatureRange(room: Room, s: Scenario): [number, number] {
-  const [x0, z0, x1, z1] = room.bounds
-  let low = Infinity, high = -Infinity
-  for (const variant of [...temperatureVariants, temperatureIdentity]) {
-    const field = roomField(room, 'temperature', s, variant)
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-      const value = field.sample(x0 + (x1 - x0) * (.25 + i * .25), z0 + (z1 - z0) * (.25 + j * .25))
-      low = Math.min(low, value)
-      high = Math.max(high, value)
-    }
-  }
-  return [low, high]
 }

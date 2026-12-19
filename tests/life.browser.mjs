@@ -342,30 +342,17 @@ repair('120 L 灌溉、暂停退出、住宅耗水与同页重入',async({page,e
   await enter();eq(await read(()=>inspectHome().life.p.tank),0)
 })
 
-repair('新页面来回切换热力来源、载入玩家活动和清除记录',async({page,enter,press,click,read,wait,ok,eq})=>{
-  await page.selectOption('#layer','activity') // 通过原生图层选择框进入活动视图。
-  const summary=()=>read(()=>document.querySelector('#life-summary').textContent) // 读取活动摘要。
-  const counts=()=>read(()=>{
-    const a=inspectHome().scene.analysis
-    return [a.readings.get('living').value,a.route.visible,a.route.geometry.drawRange.count] // 读取客厅时长和路径绘制范围。
-  })
-  for(const source of ['today','all','family','today']){
-    await click('[data-source='+source+']')
-    if(source==='family')eq((await counts())[0],404)
-    else{
-      eq(await counts(),[0,false,0])
-      ok((await summary()).includes('尚未载入')) // 未加载和已清除使用不同提示。
-      ok(await read(()=>document.querySelector('#field-detail').textContent.includes('0%'))) // 占比应为零。
-    }
-  }
-  await enter();await press('w');await wait(()=>inspectHome().life.p.today.trail.length>0)
-  await press('Space');await click('#life-menu [data-l=activity]')
-  await wait(()=>inspectHome().scene.analysis.route.visible)
-  page.once('dialog',dialog=>dialog.accept()) // 只确认本测试的清除操作。
-  await click('#clear-life')
-  eq(await summary(),'暂无活动');eq(await counts(),[0,false,0])
-  await click('[data-source=family]');eq((await counts())[0],404)
-  await click('[data-source=all]');eq(await counts(),[0,false,0])
+repair('活动界面使用生成范本且不再显示旧生活来源',async({page,read,wait,ok,eq})=>{
+  await page.selectOption('#layer','activity')
+  await wait(()=>document.querySelector('#regenerate-activity'))
+  ok(await read(()=>inspectHome().scene.analysis.readings.get('living').value>0))
+  eq(await page.locator('[data-source]').count(),0)
+  eq(await page.locator('#life-summary, #clear-life').count(),0)
+  eq(await page.locator('[data-member]').count(),5)
+  await page.click('[data-member="senior2"]')
+  await page.waitForFunction(()=>document.querySelector('#route-note')?.textContent.includes('老人2'))
+  await page.click('#regenerate-activity')
+  await page.waitForFunction(()=>document.querySelector('[data-member="all"]')?.getAttribute('aria-pressed')==='true')
 })
 
 repair('损坏档保护、手动保存及电脑与游泳刷新恢复',async({page,enter,click,press,read,wait,place,eq,ok})=>{

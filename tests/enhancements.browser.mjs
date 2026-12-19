@@ -75,46 +75,24 @@ test('余电上网与电网补电流线随天气切换，退出绿色模式后�
   assert.deepEqual(await gridFlows(), { supply: false, surplus: false })
 })
 
-test('舒适页开窗会转动窗扇并显示进出风流线，关窗后复位', async () => {
+test('恢复旧版温度面板的窗户与窗扇联动', async () => {
   await open()
   await page.click('[data-mode="comfort"]')
-  await page.waitForFunction(() => document.getElementById('window-toggle') !== null)
-  await page.click('#window-toggle')
+  await page.click('#spatial-analysis [data-layer="temperature"]')
+  await page.waitForSelector('#analysis [data-window]')
+  assert.equal(await page.locator('#analysis [data-window]').count(), 10)
+  assert.equal(await page.locator('#analysis [data-window="living"]').getAttribute('aria-pressed'), 'true')
+  await page.click('#analysis [data-window="living"]')
   await page.waitForFunction(() => !window.readEnhancements().state.windowOpen)
-  await page.click('#kitchen-window-toggle')
+  await page.click('#analysis [data-window="kitchen"]')
   await page.waitForFunction(() => !window.readEnhancements().state.kitchenWindowOpen)
-  assert.equal(await page.locator('#window-state').innerText(), '0/2 开启')
-  assert.equal(await page.locator('#airflow-legend').isHidden(), true)
-
-  await page.click('#window-toggle')
+  await page.click('#analysis [data-window="living"]')
   await page.waitForFunction(() => window.readEnhancements().state.windowOpen)
-  assert.equal(await page.locator('#window-state').innerText(), '1/2 开启')
-  assert.equal(await page.locator('#view-title').innerText(), '客厅南窗')
   await page.waitForFunction(() => window.readEnhancements().scene.windowSash.rotation.y < -0.8)
-  assert.equal(await page.locator('#airflow-legend').isVisible(), true)
-  const opened = await page.evaluate(() => ({
-    vent: window.readEnhancements().scene.ventIn.group.visible,
-    returnAir: window.readEnhancements().scene.ventOut.group.visible,
-  }))
-  assert.deepEqual(opened, { vent: true, returnAir: true })
-
-  await page.click('#window-toggle')
+  await page.click('#analysis [data-window="living"]')
   await page.waitForFunction(() => !window.readEnhancements().state.windowOpen)
   await page.waitForFunction(() => window.readEnhancements().scene.windowSash.rotation.y > -0.1)
-  assert.equal(await page.locator('#airflow-legend').isHidden(), true)
-  const closed = await page.evaluate(() => ({
-    vent: window.readEnhancements().scene.ventIn.group.visible,
-    returnAir: window.readEnhancements().scene.ventOut.group.visible,
-  }))
-  assert.deepEqual(closed, { vent: false, returnAir: false })
-
-  await page.click('#window-toggle')
-  await page.waitForFunction(() => window.readEnhancements().state.windowOpen)
-  await page.waitForFunction(() => window.readEnhancements().scene.windowSash.rotation.y < -0.8)
-  await page.click('#reset')
-  await page.waitForFunction(() => window.readEnhancements().state.windowOpen)
-  assert.equal(await page.locator('#view-title').innerText(), '客厅视点')
-  await page.waitForFunction(() => window.readEnhancements().scene.windowSash.rotation.y < -0.8)
+  assert.equal(await page.evaluate(() => window.readEnhancements().scene.ventIn.group.visible), false)
 })
 
 test('活动路线只在选中成员后播放，切换成员会停止回放', async () => {
@@ -126,7 +104,7 @@ test('活动路线只在选中成员后播放，切换成员会停止回放', as
 
   await page.click('[data-member="senior"]')
   assert.equal(await page.locator('#play-route').isDisabled(), false)
-  assert.match(await page.locator('#route-note').innerText(), /老人路线/)
+  assert.match(await page.locator('#route-note').innerText(), /老人1路线/)
   await page.click('#play-route')
   await page.waitForFunction(() => window.readEnhancements().scene.analysis.activityPlaying)
   assert.equal(await page.locator('#play-route').innerText(), '停止路线回放')
@@ -149,9 +127,9 @@ test('活动路线显示当前房间和进度，可暂停并切换倍速', async
   assert.equal(await page.locator('[data-speed="32"]').getAttribute('aria-pressed'), 'true')
   await page.click('#play-route')
   await page.waitForFunction(() => window.readEnhancements().scene.analysis.activityPlaying)
-  await page.waitForFunction(() => window.readEnhancements().scene.analysis.activityStatus?.room === 'kitchen', null, { timeout: 8000 })
-  assert.match(await page.locator('#route-status').innerText(), /厨房/)
-  assert.ok(parseFloat(await page.locator('#route-progress').evaluate(el => el.style.width)) > 0)
+  await page.waitForFunction(() => window.readEnhancements().scene.analysis.activityStatus?.time !== undefined)
+  assert.match(await page.locator('#route-status').innerText(), /当前|前往/)
+  await page.waitForFunction(() => parseFloat(document.querySelector('#route-progress').style.width) > 0)
   assert.match(await page.locator('#route-note').innerText(), /32×/)
 
   await page.click('#pause-route')
@@ -173,37 +151,30 @@ test('活动路线显示当前房间和进度，可暂停并切换倍速', async
   }
 })
 
-test('双窗打开形成对流并实时显示更高的换气次数', async () => {
+test('活动分析移除旧来源，按范本生成并支持重新生成', async () => {
   await open()
   await page.click('[data-mode="comfort"]')
-  await page.click('#kitchen-window-toggle')
-  await page.waitForFunction(() => !window.readEnhancements().state.kitchenWindowOpen)
-  await page.click('#window-toggle')
-  await page.waitForFunction(() => !window.readEnhancements().state.windowOpen)
-  await page.click('#kitchen-window-toggle')
-  await page.waitForFunction(() => window.readEnhancements().state.kitchenWindowOpen)
-  assert.equal(await page.locator('#ventilation-value').innerText(), '单窗通风')
-  const single = parseFloat(await page.locator('#ventilation-rate').innerText())
-  await page.click('#window-toggle')
-  await page.waitForFunction(() => window.readEnhancements().state.windowOpen)
-  assert.equal(await page.locator('#view-title').innerText(), '通风视点')
-  assert.equal(await page.locator('#ventilation-value').innerText(), '双窗对流')
-  assert.ok(parseFloat(await page.locator('#ventilation-rate').innerText()) > single)
-  assert.equal(await page.locator('#window-state').innerText(), '2/2 开启')
-  const flow = await page.evaluate(() => ({
-    cross: window.readEnhancements().scene.ventCrossIn.group.visible,
-    single: window.readEnhancements().scene.ventIn.group.visible,
-    kitchen: window.readEnhancements().scene.kitchenVentIn.group.visible,
-  }))
-  assert.deepEqual(flow, { cross: true, single: false, kitchen: false })
+  await page.click('#spatial-analysis [data-layer="activity"]')
+  await page.waitForSelector('#regenerate-activity')
+  assert.deepEqual(await page.locator('#analysis [data-member]').allTextContents(),
+    ['全家', '老人1', '老人2', '成人', '儿童'])
+  assert.equal(await page.locator('#analysis [data-source]').count(), 0)
+  assert.equal(await page.locator('#life-summary, #clear-life').count(), 0)
+  await page.click('[data-member="senior2"]')
+  assert.match(await page.locator('#route-note').innerText(), /老人2路线/)
+  await page.click('#regenerate-activity')
+  await page.waitForFunction(() => document.querySelector('#analysis [data-member="all"]')?.getAttribute('aria-pressed') === 'true')
+  assert.equal(await page.locator('#play-route').isDisabled(), true)
 })
 
 test('3D 客厅窗扇和老人房呼叫器可直接点击操作', async () => {
   await open()
   await page.click('[data-mode="comfort"]')
-  await page.click('#window-toggle')
+  await page.click('#spatial-analysis [data-layer="temperature"]')
+  await page.waitForSelector('#analysis [data-window]')
+  await page.click('#analysis [data-window="living"]')
   await page.waitForFunction(() => !window.readEnhancements().state.windowOpen)
-  await page.click('#kitchen-window-toggle')
+  await page.click('#analysis [data-window="kitchen"]')
   await page.waitForFunction(() => !window.readEnhancements().state.kitchenWindowOpen)
   await page.click('[data-camera="window"]')
   await page.waitForTimeout(900)
@@ -223,14 +194,14 @@ test('3D 客厅窗扇和老人房呼叫器可直接点击操作', async () => {
   assert.equal(await page.locator('#alert-state').innerText(), '报警待处理')
 })
 
-test('日照采光入口移除温度、空调和窗户控制', async () => {
+test('日照采光面板不显示温度、空调和窗户控制', async () => {
   await open()
   await page.click('[data-mode="comfort"]')
-  assert.equal(await page.locator('#spatial-analysis [data-layer="temperature"]').count(), 0)
+  assert.equal(await page.locator('#spatial-analysis [data-layer="temperature"]').count(), 1)
   assert.equal(await page.locator('#spatial-analysis [data-layer="sunlight"]').count(), 1)
-  assert.equal(await page.locator('#shortcuts [data-layer="temperature"]').count(), 0)
+  assert.equal(await page.locator('#shortcuts [data-layer="temperature"]').count(), 1)
   assert.equal(await page.locator('#shortcuts [data-layer="sunlight"]').count(), 1)
-  assert.equal(await page.locator('#layer option[value="temperature"]').count(), 0)
+  assert.equal(await page.locator('#layer option[value="temperature"]').count(), 1)
   assert.equal(await page.locator('#layer option[value="sunlight"]').count(), 1)
   await page.click('#spatial-analysis [data-layer="sunlight"]')
   await page.waitForSelector('#field-time')
@@ -349,8 +320,8 @@ test('自动导览会自动推进，可暂停、继续并退出重置', async ()
   assert.equal(await page.locator('#tour-title').innerText(), '天空与材质')
   assert.equal(await page.locator('#view-title').innerText(), '北向外景')
   await page.waitForFunction(() => document.getElementById('tour').dataset.step === '2', null, { timeout: 12000 })
-  assert.equal(await page.locator('#tour-title').innerText(), '双窗对流')
-  assert.equal(await page.locator('#view-title').innerText(), '通风视点')
+  assert.equal(await page.locator('#tour-title').innerText(), '全屋气流')
+  assert.equal(await page.locator('#view-title').innerText(), '户型俯视')
   assert.deepEqual(await page.evaluate(() => ({
     living: window.readEnhancements().state.windowOpen,
     kitchen: window.readEnhancements().state.kitchenWindowOpen,
@@ -385,7 +356,8 @@ test('自动导览的步骤逐步覆盖通风、图层、智慧、路线和安�
   }
 
   await next(2)
-  assert.equal(await page.locator('#ventilation-value').innerText(), '双窗对流')
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.layer), 'airflow')
+  assert.equal(await page.locator('#analysis [data-air-window]').count(), 10)
   await next(3)
   assert.equal(await page.evaluate(() => window.readEnhancements().state.layer), 'sunlight')
   assert.match(await page.locator('#sun-position').innerText(), /太阳高度角/)
@@ -486,29 +458,40 @@ test('主卧观影使用西墙可收起幕布与东墙投影仪', async () => {
   assert.deepEqual(await reading(), { visible: true, x: 2.255, projector: true })
 })
 
-test('舒适页分为局部分析与空间分析，其他分析保留且温度面板不再出现', async () => {
+test('舒适页移除局部分析，平铺温度湿度并保留适老化板块', async () => {
   await open()
   await page.click('[data-mode="comfort"]')
-  assert.deepEqual(await page.locator('#content .panel-section > .category-heading h2').allTextContents(), ['局部分析', '空间分析'])
-  assert.deepEqual(await page.locator('#local-analysis .analysis-item > h3, #local-analysis .analysis-item .section-label h3').allTextContents(),
-    ['模拟时间', '室外天气', '自然通风'])
+  assert.equal(await page.locator('#local-analysis').count(), 0)
+  assert.equal(await page.locator('#content .category-heading').count(), 0)
   assert.equal(await page.locator('#air-analysis').count(), 0)
-  assert.equal(await page.locator('#spatial-analysis [data-layer]').count(), 4)
-  await page.click('#spatial-analysis [data-layer="sunlight"]')
-  await page.waitForSelector('#field-time')
-  assert.equal(await page.locator('#analysis [data-metric="temperature"]').count(), 0)
+  assert.deepEqual(await page.locator('#spatial-analysis [data-layer]').evaluateAll(buttons =>
+    buttons.map(button => button.dataset.layer)),
+    ['temperature', 'humidity', 'sunlight', 'airflow', 'particles', 'activity'])
+  assert.equal(await page.locator('#age-friendly [data-age]').count(), 6)
+  await page.click('#spatial-analysis [data-layer="temperature"]')
+  await page.waitForSelector('#field-outdoor-temp')
+  assert.equal(await page.locator('#analysis [data-window]').count(), 10)
+  assert.equal(await page.locator('#analysis [data-ac]').count(), 33)
+  assert.equal(await page.locator('#analysis [data-metric]').count(), 6)
+  await page.click('[data-metric="humidity"]')
+  await page.waitForSelector('#analysis [data-switch="shower"]')
+  assert.equal(await page.locator('#analysis [data-window]').count(), 10)
+  assert.equal(await page.locator('#analysis [data-switch="showerOld"]').count(), 1)
   await page.click('[data-metric="airflow"]')
   await page.waitForSelector('#analysis [data-air-window]')
   assert.equal(await page.locator('#analysis [data-air-window]').count(), 10)
   assert.equal(await page.locator('#analysis [data-air-door]').count(), 11)
   assert.equal(await page.locator('#analysis [data-air-mech]').count(), 4)
-  assert.equal(await page.locator('#analysis [data-window]').count(), 0)
-  assert.equal(await page.locator('#analysis [data-layer="temperature"]').count(), 0)
   await page.click('#close-field')
-  await page.click('[data-mode="comfort"]')
-  await page.click('#spatial-analysis [data-layer="particles"]')
-  await page.waitForSelector('#analysis [data-switch="hood"]')
-  assert.equal(await page.locator('#analysis [data-window]').count(), 0)
+  for (const [kind, label] of [['seat', /淋浴座椅/], ['sliding', /平移门/], ['grab', /抓杆/], ['rounded', /圆角家具/]]) {
+    await page.click(`[data-age="${kind}"]`)
+    assert.match(await page.locator('#age-friendly-status').innerText(), label)
+  }
+  await page.click('[data-age="walker"]')
+  await page.waitForFunction(() => window.readEnhancements().scene.ageFriendly?.group.visible)
+  assert.equal(await page.evaluate(() => window.readEnhancements().scene.view), 'plan')
+  assert.match(await page.locator('#age-friendly-status').innerText(), /转身空间|无障碍路线/)
+  assert.equal(await page.evaluate(() => window.readEnhancements().scene.ageFriendly.walkers.visible), true)
 })
 
 test('老人求助自动隐藏屋顶，两个老人卫求助点已移到东墙', async () => {

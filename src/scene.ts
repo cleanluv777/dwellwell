@@ -15,9 +15,9 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { LayerScene } from './layerScene'
 import { AirflowScene } from './airflowScene'
+import { AgeFriendlyScene } from './ageFriendly'
 import { installCompat } from './compat'
 import { type Room } from './layerData'
-import { comfortLabels, comfortStatus, formatTemperatureRange } from './thermalAssumptions'
 import { WallConsole, PoolWatch } from './securityScene'
 import { Resident } from './resident'
 import { CinemaScreen, Rain, Smoke, waterNormals } from './effects'
@@ -202,6 +202,8 @@ export class HouseScene {
   private doors?:ReturnType<typeof installDoors>
   readonly analysis = new LayerScene()
   private readonly airflow = new AirflowScene()
+  private ageFriendly?: AgeFriendlyScene
+  private ageKind: string | null = null
   private readonly orthographic = new THREE.OrthographicCamera(-1,1,1,-1,.05,110)
   private activeCamera: THREE.Camera = this.camera
   private readonly positions = new Map(rooms.map(room => [room.id, new THREE.Vector3(room.position[0], .24, room.position[1])]))
@@ -413,6 +415,7 @@ export class HouseScene {
     this.moveGarage()
     this.shadowShell = this.createShadowShell()
     this.world.add(this.shadowShell)
+    this.ageFriendly = new AgeFriendlyScene(this.world, blockers as unknown as [number, number, number, number][])
     for (const device of devices) {
       const node = this.deck.get(device.node)!
       this.selectable.set(node, device.id)
@@ -703,7 +706,7 @@ export class HouseScene {
     this.gridFlow.group.visible = state.mode === 'green' && result.grid > .02
     this.exportFlow.group.visible = state.mode === 'green' && result.surplus > .02
     this.rainFlow.group.visible = state.mode === 'green' && rainy
-    const venting = state.mode === 'comfort'
+    const venting = false
     const cross = state.windowOpen && state.kitchenWindowOpen
     this.ventIn.group.visible = venting && state.windowOpen && !state.kitchenWindowOpen
     this.ventOut.group.visible = this.ventIn.group.visible
@@ -716,6 +719,11 @@ export class HouseScene {
       mesh.material.emissive.copy(original.glow)
       mesh.material.emissiveIntensity = original.gain
     }
+    if (state.mode !== 'comfort' || state.layer !== 'none') {
+      this.ageKind = null
+      this.ageFriendly?.hide()
+    }
+    this.paintAgeGlow()
     const device = devices.find(d => d.id === state.selected)
     const selected = device && this.deck.get(device.node)
     if(!this.life?.active)this.setOutline(selected && this.visible(selected) ? selected : undefined)
@@ -754,24 +762,75 @@ export class HouseScene {
     const decimals = layer==='temperature'?1:0
     const unit = { temperature:'°',humidity:'%',particles:'',activity:'秒' }[layer]
     const format = (v:number) => v.toFixed(decimals)+unit
-    const range = layer==='temperature' ? reading.temperatureRange : undefined
-    const previousRange = layer==='temperature' ? reading.previousRange : undefined
-    const formatValue = range ? formatTemperatureRange(range, unit) : format(reading.value)
-    const formatPrevious = previousRange ? formatTemperatureRange(previousRange, unit) : format(reading.previous)
-    if (range) {
-      const status = comfortStatus(range)
-      tag.dataset.comfort = status
-      tag.title = room.name + ' · 约 ' + formatValue + ' · ' + comfortLabels[status] + '（18–26°C 控制带）'
-      tag.setAttribute('aria-label', room.name + ' ' + formatValue + ' ' + comfortLabels[status])
-    } else {
-      tag.removeAttribute('data-comfort')
-      tag.removeAttribute('title')
-      tag.removeAttribute('aria-label')
-    }
+    const formatValue = format(reading.value)
+    const formatPrevious = format(reading.previous)
+    tag.removeAttribute('data-comfort')
+    tag.removeAttribute('title')
+    tag.removeAttribute('aria-label')
     tag.innerHTML = '<span>'+room.name+'</span><strong>'+formatValue+'</strong>'
     if (o.comparing) {
       tag.dataset.baseline = formatPrevious
       tag.dataset.current = formatValue
+    }
+  }
+
+  ageFeature(kind: string) {
+    if (kind === 'routes' || kind === 'walker') {
+      this.ageKind = null
+      this.apply(this.state)
+      this.ageFriendly?.showRoutes(kind === 'walker')
+      this.go('overview')
+      return this.ageFriendly?.status ?? '无障碍路线已显示'
+    }
+    const config: Record<string, { view: string; label: string; pattern: RegExp }> = {
+      seat: { view: 'oldbath', label: '淋浴座椅', pattern: /showerstool|shower_stool|folddownseat|fold_down_seat/i },
+      sliding: { view: 'room4', label: '老人房卫生间平移门', pattern: /sliding_door_leaf00[12]/i },
+      grab: { view: 'oldbath', label: '安全抓杆和扶手', pattern: /grab|supportarm|support_arm/i },
+      rounded: { view: 'room4', label: '老人房圆角家具', pattern: /nightstand/i },
+    }
+    const target = config[kind]
+    if (!target) return ''
+    this.ageKind = kind
+    this.ageFriendly?.hide()
+    this.go(target.view)
+    this.apply(this.state)
+    const count = this.ageNodes(kind).length
+    return '已高亮' + target.label + (count ? '（' + count + ' 个部件）' : '')
+  }
+
+  clearAge() {
+    this.ageKind = null
+    this.ageFriendly?.hide()
+    this.apply(this.state)
+  }
+
+  private ageNodes(kind: string) {
+    const patterns: Record<string, RegExp> = {
+      seat: /showerstool|shower_stool|folddownseat|fold_down_seat/i,
+      sliding: /sliding_door_leaf00[12]/i,
+      grab: /grab|supportarm|support_arm/i,
+      rounded: /nightstand/i,
+    }
+    const pattern = patterns[kind]
+    const found: THREE.Object3D[] = []
+    if (!pattern) return found
+    this.model?.traverse(object => {
+      if (pattern.test(object.name) && (kind !== 'rounded' || /room1|room4/i.test(object.name))) {
+        found.push(object)
+      }
+    })
+    return found
+  }
+
+  private paintAgeGlow() {
+    if (!this.ageKind) return
+    for (const node of this.ageNodes(this.ageKind)) {
+      node.traverse(child => {
+        const mesh = child as Standard
+        if (!mesh.isMesh || !this.materialDefaults.has(mesh)) return
+        mesh.material.emissive.set('#ffe36e')
+        mesh.material.emissiveIntensity = .95
+      })
     }
   }
 
@@ -1263,6 +1322,7 @@ export class HouseScene {
     this.updateWater(step)
     for (const flow of this.flows) flow.update(seconds)
     this.airflow.tick(seconds)
+    this.ageFriendly?.tick(delta)
     this.camera.updateMatrixWorld()
     this.activeCamera = this.camera
     this.skyDome.follow(this.camera)

@@ -412,6 +412,10 @@ body.clean .viewport { height: 100%; border: 0; border-radius: 0; }
 .air-swatch.stack { background:#ffd166; }
 .airflow-actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin-top:10px; }
 .airflow-actions button { padding:7px 4px; font-size:10px; }
+.age-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:10px 0; }
+.age-actions button { padding:8px 4px; font-size:11px; }
+#age-friendly .section-label { flex-wrap:wrap; }
+#age-friendly-status { flex:0 0 100%; margin-top:3px; text-align:left; white-space:normal; line-height:1.35; }
 #analysis:has([data-member]) #field-detail { display:flex; justify-content:space-between; gap:6px; background:#f8edda; color:#7b441c; }
 #analysis:has([data-member]) #field-rooms { display:flex; flex-direction:column; }
 #analysis p { margin:10px 0; }

@@ -19,7 +19,6 @@ const overlay = element('loading')
 let analysis: LayerPanel
 const modeViews: Record<Mode, string> = { overview: 'overview', safety: 'room4', comfort: 'living', green: 'roof', smart: 'living' }
 const layerOptions = Object.entries(layers)
-  .filter(([key]) => key !== 'temperature' && key !== 'humidity')
   .map(([key, layer]) => '<option value="' + key + '">' + layer.name + '</option>').join('')
 const state = initialState()
 let resumeLife = false
@@ -63,7 +62,7 @@ element('shortcuts').innerHTML = `
   <div class="quick-grid">${Object.entries(quickLabels).map(([id, title]) =>
     `<button data-camera="${id}">${title}</button>`).join('')}</div>
   <h2>环境与活动</h2>
-  <div class="quick-list">${Object.entries(layers).filter(([id]) => id !== 'temperature' && id !== 'humidity').map(([id, layer]) =>
+  <div class="quick-list">${Object.entries(layers).map(([id, layer]) =>
     `<button data-layer="${id}">${layer.name}</button>`).join('')}</div>
   <details class="keys"><summary>键盘操作</summary>
   <p>R 回到总览 · F 聚焦<br>H 净屏 · 空格暂停演示</p>
@@ -129,50 +128,27 @@ const controls = {
       </section>`
   },
   comfort: () => `
-    <section class="panel-section analysis-category" id="local-analysis">
-      <div class="category-heading"><span class="category-kicker">01</span>
-        <div><h2>局部分析</h2><p>设置时间、天气和通风，再看空气与房间的局部变化。</p></div></div>
-      <div class="analysis-item">
-        <div class="section-label"><h3><label for="time-control">模拟时间</label></h3><output id="time-value" for="time-control"></output></div>
-        <input id="time-control" type="range" min="6" max="18" step="0.1" value="${state.time}">
-        <div class="range-labels"><span>06:00</span><span>12:00</span><span>18:00</span></div>
-        ${optionButtons('sun', [['8', '早晨'], ['12', '正午'], ['16', '傍晚']])}
-      </div>
-      <div class="analysis-item">
-        <h3>室外天气</h3>
-        ${optionButtons('weather', weatherChoices)}
-        <p class="weather-note" id="weather-note"></p>
-        <button id="natural" class="wide-secondary">客厅采光测试 · 关灯开帘</button>
-        <details><summary>日照计算原理</summary><p id="sun-math"></p></details>
-        <div class="view-cards">
-          <button type="button" data-camera="living">客厅窗边 <b>↗</b></button>
-          <button type="button" data-camera="pool">泳池雨景 <b>↗</b></button>
-        </div>
-      </div>
-      <div class="analysis-item window-panel">
-        <div class="section-label"><h3>自然通风</h3><strong id="window-state" class="state-tag">0/2 开启</strong></div>
-        <p>分别打开客厅南窗或厨房北窗；两窗同时打开形成双窗对流。也可以直接点击 3D 客厅窗扇，风线会随暂停键停止。</p>
-        <div class="airflow-legend" id="airflow-legend"><span><i></i>进风</span><span><i></i>出风</span></div>
-        <div class="window-actions">
-          <button id="window-toggle" type="button" class="wide-secondary" aria-pressed="false">打开客厅南窗</button>
-          <button id="kitchen-window-toggle" type="button" class="wide-secondary" aria-pressed="false">打开厨房北窗</button>
-        </div>
-        <dl class="readings">
-          <div><dt>窗扇状态</dt><dd id="window-value"></dd></div>
-          <div><dt>通风方式</dt><dd id="ventilation-value"></dd></div>
-          <div><dt>换气次数</dt><dd id="ventilation-rate"></dd></div>
-        </dl>
-      </div>
-    </section>
-    <section class="panel-section analysis-category" id="spatial-analysis">
-      <div class="category-heading"><span class="category-kicker">02</span>
-        <div><h2>空间分析</h2><p>空间热力与人员分布；每个模块都可以独立打开。</p></div></div>
+    <section class="panel-section" id="spatial-analysis">
       <div class="analysis-cards">
+        <button type="button" data-layer="temperature"><b>室内温度</b><span>室外温度、空调与窗户</span></button>
+        <button type="button" data-layer="humidity"><b>相对湿度</b><span>淋浴水雾、排风与窗户</span></button>
         <button type="button" data-layer="sunlight"><b>日照采光</b><span>太阳位置、室内阴影与直射范围</span></button>
         <button type="button" data-layer="airflow"><b>全屋气流</b><span>门窗、排风与机械送风路径</span></button>
         <button type="button" data-layer="particles"><b>PM2.5</b><span>烹饪、油烟机与净化</span></button>
-        <button type="button" data-layer="activity"><b>活动（人流路线）</b><span>三名成员的停留与路线</span></button>
+        <button type="button" data-layer="activity"><b>活动（人流路线）</b><span>老人、成人、儿童的一日动线</span></button>
       </div>
+    </section>
+    <section class="panel-section" id="age-friendly">
+      <div class="section-label"><h2>适老化</h2><output id="age-friendly-status" class="state-tag">待查看</output></div>
+      <div class="age-actions">
+        <button type="button" data-age="seat">淋浴座椅</button>
+        <button type="button" data-age="sliding">平移门</button>
+        <button type="button" data-age="grab">安全抓杆</button>
+        <button type="button" data-age="rounded">圆角家具</button>
+        <button type="button" data-age="routes">无障碍路线</button>
+        <button type="button" data-age="walker">助行器检查</button>
+      </div>
+      <p class="weather-note" id="age-friendly-note">查看老人浴室淋浴座椅、老人房卫生间平移门、安全抓杆、圆角家具，以及从两间老人房到共享老人浴室的无障碍路线。</p>
     </section>`,
   green: () => `
     <section class="panel-section generation-controls">
@@ -272,7 +248,7 @@ const controls = {
       <div class="section-label"><h3>环境设备</h3><strong id="env-count" class="state-tag"></strong></div>
       <div class="env-switches" id="env-summary"></div>
       <p class="weather-note" id="env-power"></p>
-      <p class="weather-note">与空间分析图层共用状态；全屋预设会联动关闭，手动开关会取消当前预设。</p>
+      <p class="weather-note">与环境分析图层共用状态；全屋预设会联动关闭，手动开关会取消当前预设。</p>
     </section>`
 
 
@@ -382,25 +358,6 @@ function sync() {
     ? '拖动旋转 · 滚轮缩放 · 点击设备查看详情' : '点击房间突出显示 · 再次点击取消')
   readout('time-value', formatTime(state.time))
   readout('load-value', state.baseLoad.toFixed(1) + ' kW')
-  readout('natural', state.roomModes.living === 'natural' ? '结束采光测试 · 恢复日常' : '客厅采光测试 · 关灯开帘')
-  readout('weather-note', state.weather === 'rain'
-    ? '窗外降雨，室内直射光减弱。切到泳池可以看水面雨纹。'
-    : '对照三个时段，观察窗框阴影和地板上的受光范围。')
-  if (state.mode === 'comfort') {
-    const livingButton = element<HTMLButtonElement>('window-toggle')
-    const kitchenButton = element<HTMLButtonElement>('kitchen-window-toggle')
-    livingButton.textContent = state.windowOpen ? '关闭客厅南窗' : '打开客厅南窗'
-    livingButton.setAttribute('aria-pressed', String(state.windowOpen))
-    kitchenButton.textContent = state.kitchenWindowOpen ? '关闭厨房北窗' : '打开厨房北窗'
-    kitchenButton.setAttribute('aria-pressed', String(state.kitchenWindowOpen))
-    const air = ventilation(state)
-    readout('window-state', air.windows + '/2 开启')
-    element('window-state').dataset.status = air.windows ? 'open' : 'closed'
-    readout('window-value', '客厅 ' + (state.windowOpen ? '开' : '关') + ' · 厨房 ' + (state.kitchenWindowOpen ? '开' : '关'))
-    readout('ventilation-value', air.windows ? air.mode : '未通风')
-    readout('ventilation-rate', air.windows ? air.rate.toFixed(1) + ' 次/h' : '—')
-    element('airflow-legend').hidden = !air.windows
-  }
   const timeControl = element<HTMLInputElement>('time-control')
   if (timeControl) timeControl.valueAsNumber = state.time
   if (state.mode === 'green') {
@@ -548,6 +505,7 @@ function changeMode(mode: Mode, reset = false) {
   state.mode = mode
   state.selected = mode === 'safety' && activeAlert(state) ? eventInfo().sensor : null
   state.layer = 'none'
+  scene.clearAge()
   let target = modeViews[mode]
   if (mode === 'smart') target = state.smartRoom
   if (mode === 'safety') target = eventInfo().view
@@ -659,6 +617,7 @@ function focusSelected() {
 
 function setLayer(layer: Layer) {
   const entering = state.layer === 'none'
+  if (layer !== 'none') scene.clearAge()
   state.layer = layer
   if (layer !== 'none') {
     if (state.mode !== 'overview' && state.mode !== 'comfort') {
@@ -690,20 +649,18 @@ const tourSteps: TourStep[] = [
     enter: () => setView('exterior'),
   },
   {
-    title: '双窗对流',
-    text: '打开客厅南窗和厨房北窗。室外空气从客厅进入、穿过餐厨并从厨房排出，右侧显示换气次数。',
+    title: '全屋气流',
+    text: '打开全屋气流，查看空气从门窗进入、穿过房间并从另一侧或机械排风离开的路径。',
     duration: 8,
     enter: () => {
       changeMode('comfort', true)
-      setWindowState(state, 'living', true)
-      setWindowState(state, 'kitchen', true)
-      setView('vent')
+      setLayer('airflow')
     },
-    focus: 'window-state',
+    focus: 'analysis',
   },
   {
     title: '日照与室内光影',
-    text: '两扇窗保持开启，进入日照采光图层；拖动时间滑块观察太阳方向和室内光影。',
+    text: '进入日照采光图层；拖动时间滑块观察太阳方向和室内光影。',
     duration: 7,
     enter: () => setLayer('sunlight'),
     focus: 'field-time',
@@ -992,6 +949,13 @@ function events() {
       return
     }
     if (button.dataset.room) return setView(button.dataset.room)
+    if (button.dataset.age) {
+      const status = scene.ageFeature(button.dataset.age)
+      readout('age-friendly-status', status)
+      const views: Record<string, string> = { seat: 'oldbath', sliding: 'room4', grab: 'oldbath', rounded: 'room4' }
+      setView(button.dataset.age === 'routes' || button.dataset.age === 'walker' ? 'plan' : views[button.dataset.age] ?? 'overview')
+      return
+    }
     if (button.dataset.preset) {
       applyPreset(state, button.dataset.preset as Preset)
       return setView(button.dataset.preset === 'away' ? 'garage' : state.smartRoom)
