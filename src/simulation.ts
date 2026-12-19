@@ -2,8 +2,15 @@ import house from './house.json' with { type: 'json' }
 
 export const rooms = house.rooms
 export type Mode = 'overview' | 'safety' | 'comfort' | 'green' | 'smart'
-export type Layer = 'none' | 'temperature' | 'humidity' | 'particles' | 'activity'
+export type Layer = 'none' | 'sunlight' | 'temperature' | 'humidity' | 'particles' | 'activity'
 export type Weather = 'sunny' | 'cloudy' | 'overcast' | 'rain'
+export type SunSeason = 'spring' | 'summer' | 'autumn' | 'winter'
+export const sunSeasons = {
+  spring: { label: '春分', day: 80 },
+  summer: { label: '夏至', day: 172 },
+  autumn: { label: '秋分', day: 266 },
+  winter: { label: '冬至', day: 355 },
+} as const
 export type AlertState = 'ready' | 'pending' | 'confirmed' | 'cleared'
 export type Incident = 'assistance' | 'smoke' | 'pool' | 'garage'
 export type SmartRoom = 'living' | 'primary' | 'study'
@@ -79,6 +86,7 @@ export const modes = {
 
 export const layers = {
   none: { name: '图层：关闭', min: 0, max: 0, unit: '', index: 0 },
+  sunlight: { name: '采光', min: 0, max: 0, unit: '', index: 0 },
   temperature: { name: '温度', min: 20, max: 32, unit: '°C', index: 0 },
   humidity: { name: '相对湿度', min: 40, max: 90, unit: '%', index: 1 },
   particles: { name: 'PM2.5', min: 0, max: 48, unit: 'µg/m³', index: 2 },
@@ -248,6 +256,7 @@ export interface State {
   cutaway: boolean
   roofHidden: boolean
   time: number
+  sunSeason: SunSeason
   weather: Weather
   rainfall: number
   irrigating: boolean
@@ -276,7 +285,7 @@ export interface State {
 
 export function initialState(mode: Mode = 'overview'): State {
   return {
-    mode, layer: 'none', cutaway: mode === 'safety', roofHidden: false, time: 12,
+    mode, layer: 'none', cutaway: mode === 'safety', roofHidden: false, time: 12, sunSeason: 'spring',
     weather: 'sunny', rainfall: 14, irrigating: false, baseLoad: 2.9,
     preset: 'home', armed: false, garageClosed: false, paused: false, alarmAt: undefined, alert: 'ready', incident: 'assistance',
     smartRoom: 'living', roomModes: { living: 'home', primary: 'home', study: 'home' }, assistPoint: 'room4',
@@ -335,6 +344,31 @@ export function sunlight(time: number) {
   const elevation = Math.sin(phase * Math.PI) * (Math.PI / 3.18)
   const azimuth = (phase - 0.5) * Math.PI
   const factor = phase > 0 && phase < 1 ? Math.max(0, Math.sin(elevation)) / Math.sin(Math.PI / 3.18) : 0
+  return { elevation, azimuth, factor }
+}
+
+// Guangzhou (23.17°N, 113.33°E) solar position for a typical season date.
+// The returned azimuth is measured from south, matching the scene's sun rig.
+export function solarPosition(time: number, season: SunSeason = 'spring', latitude = 23.17) {
+  const day = sunSeasons[season].day
+  const radians = Math.PI / 180
+  const declination = 23.44 * radians * Math.sin(2 * Math.PI * (284 + day) / 365)
+  const latitudeRadians = latitude * radians
+  const B = 2 * Math.PI * (day - 81) / 364
+  const equationOfTime = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B)
+  // Standard meridian for China Standard Time is 120°E; the house is at 113.33°E.
+  const solarTime = time + (113.33 - 120) / 15 + equationOfTime / 60
+  const hourAngle = (solarTime - 12) * 15 * radians
+  const sinElevation = Math.sin(latitudeRadians) * Math.sin(declination)
+    + Math.cos(latitudeRadians) * Math.cos(declination) * Math.cos(hourAngle)
+  const elevation = Math.asin(Math.max(-1, Math.min(1, sinElevation)))
+  const azimuth = Math.atan2(
+    Math.sin(hourAngle),
+    Math.cos(hourAngle) * Math.sin(latitudeRadians) - Math.tan(declination) * Math.cos(latitudeRadians),
+  )
+  const factor = elevation > 0
+    ? Math.max(0, Math.min(1, Math.sin(elevation) / Math.sin(Math.PI / 3.18)))
+    : 0
   return { elevation, azimuth, factor }
 }
 

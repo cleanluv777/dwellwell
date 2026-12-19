@@ -25,7 +25,7 @@ async function enter() {
 }
 
 test('总览、快捷工具和图层中不再提供独立漫游，退出生活后可旋转和切换视点', async () => {
-  await page.selectOption('#layer', 'temperature')
+  await page.selectOption('#layer', 'sunlight')
   await page.waitForSelector('[data-perspective=plan]')
   assert.equal(await page.locator('[data-view=walk], [data-camera=walk], [data-perspective=walk], option[value=walk]').count(), 0)
   assert.doesNotMatch(await page.locator('body').textContent(), /漫游/)

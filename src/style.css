@@ -399,6 +399,11 @@ body.clean .viewport { height: 100%; border: 0; border-radius: 0; }
 #analysis button { white-space:nowrap; padding-inline:4px; }
 #analysis button[aria-pressed=true] { color:#fff; background:#2a5446; border-color:#2a5446; }
 #analysis [data-metric][aria-pressed=true] { background:var(--accent); color:white; border-color:var(--accent); }
+.sun-legend { display:flex; gap:12px; align-items:center; margin-top:12px; padding:9px 10px; border-radius:9px; background:#f4f2e7; color:#365042; font-size:11px; }
+.sun-legend span { display:inline-flex; gap:5px; align-items:center; }
+.sun-swatch { width:12px; height:12px; border-radius:3px; display:inline-block; border:1px solid #00000014; }
+.sun-swatch.direct { background:#ffe08a; box-shadow:0 0 0 2px #f0c45f33; }
+.sun-swatch.shade { background:#596b63; }
 #analysis:has([data-member]) #field-detail { display:flex; justify-content:space-between; gap:6px; background:#f8edda; color:#7b441c; }
 #analysis:has([data-member]) #field-rooms { display:flex; flex-direction:column; }
 #analysis p { margin:10px 0; }

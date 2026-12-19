@@ -328,8 +328,8 @@ export class LayerScene {
     }
     if (layer !== 'activity' || o.member === 'all') this.stopActivityRoute()
     this.activeRoute?.setDepthTest(!overhead)
-    this.group.visible = layer !== 'none'
-    if (layer === 'none') return
+    this.group.visible = layer !== 'none' && layer !== 'sunlight'
+    if (layer === 'none' || layer === 'sunlight') return
     const source = s.mode === 'comfort' ? s : standardSource(s)
     const current = scenario(source,o,sunlight(source.time).factor * weather[source.weather].factor)
     if (!o.comparing) this.reference = undefined

@@ -22,7 +22,7 @@ import { Resident } from './resident'
 import { CinemaScreen, Rain, Smoke, waterNormals } from './effects'
 import { SkyDome, skyPalettes } from './sky'
 import { applyGroundTexture, applyModelTextures, groundGeometry, loadSurfaceTextures, type SurfaceLibrary } from './materials'
-import { callPoints, currentIncident, devices, home, initialState, lightingAt, sensorLightingAt, sensorRooms, waterLevel, layers, energy, activeAlert, rooms, smartRooms, windowState, type SensorRoom, type WindowId,
+import { callPoints, currentIncident, devices, home, initialState, lightingAt, solarPosition, sensorLightingAt, sensorRooms, waterLevel, layers, energy, activeAlert, rooms, smartRooms, windowState, type SensorRoom, type WindowId,
   sunlight, tankCapacity, weather, type SmartRoom, type State } from './simulation'
 
 type Point = [number, number, number]
@@ -139,6 +139,7 @@ export class HouseScene {
   private readonly controls: OrbitControls
   private readonly sun = new THREE.DirectionalLight(0xffe7c4, 3.1)
   private readonly fill = new THREE.HemisphereLight(0xf2f5ef, 0xaf9678, 1.6)
+  private shadowShell?: THREE.Group
   private readonly warmLight = new THREE.Color('#ff9c55')
   private readonly neutralLight = new THREE.Color('#fff2d7')
   private readonly roomLights = Object.entries(smartRooms).map(([id, room]) => {
@@ -406,6 +407,8 @@ export class HouseScene {
       if (!object) throw new Error('模型缺少节点 ' + name)
       this.deck.set(name, object)
     }
+    this.shadowShell = this.createShadowShell()
+    this.world.add(this.shadowShell)
     for (const device of devices) {
       const node = this.deck.get(device.node)!
       this.selectable.set(node, device.id)
@@ -596,15 +599,44 @@ export class HouseScene {
     return { group, open }
   }
 
+  // The sunlight view hides the roof and facade shell so the rooms are visible
+  // from above, while this invisible copy still blocks direct sun.  Glass is
+  // left out of the shadow shell so sunlight can only enter through openings.
+  private createShadowShell() {
+    const shell = new THREE.Group()
+    shell.name = 'SunlightShadowShell'
+    const material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
+    for (const name of ['Roof', 'GarageRoof', 'SouthFacade', 'EastFacade', 'NorthFacade', 'WestFacade']) {
+      const source = this.deck.get(name)
+      if (!source) continue
+      const clone = source.clone(true)
+      clone.traverse(object => {
+        const mesh = object as THREE.Mesh
+        if (!mesh.isMesh) return
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+        mesh.material = Array.isArray(mesh.material) ? materials.map(() => material) : material
+        mesh.castShadow = !materials.some(item => item.transparent)
+        mesh.receiveShadow = false
+      })
+      shell.add(clone)
+    }
+    shell.visible = false
+    return shell
+  }
+
   apply(state: State) {
     this.state = state
     this.bedside[0].intensity=state.bedside?.primary?2:0
     this.bedside[1].intensity=state.bedside?.study?2:0
-    const day = sunlight(state.time)
+    const day = state.layer === 'sunlight'
+      ? solarPosition(state.time, state.sunSeason)
+      : sunlight(state.time)
     const reach = Math.cos(day.elevation) * 25
     const rainy = state.weather === 'rain'
+    const sunlightView = state.layer === 'sunlight'
     this.sun.position.set(-Math.sin(day.azimuth) * reach, Math.sin(day.elevation) * 25 + .3, Math.cos(day.azimuth) * reach)
-    this.sun.intensity = (.2 + 2.9 * day.factor) * weather[state.weather].factor
+    const daylight = day.factor > 0 ? 1 : 0
+    this.sun.intensity = (sunlightView ? daylight * (.3 + 5.2 * day.factor) : .2 + 2.9 * day.factor) * weather[state.weather].factor
     this.sun.color.set(rainy ? '#bbcde3' : day.factor > .68 ? '#fff0da' : '#ffcf99')
     const palette = skyPalettes[state.weather]
     const exposure = .62 + .38 * day.factor
@@ -615,8 +647,9 @@ export class HouseScene {
     const environment = rainy || state.weather === 'overcast' ? this.overcastEnvironment : this.sunnyEnvironment
     if (environment) this.world.environment = environment
     this.fill.color.set(rainy ? '#d1dfee' : '#f2f5ef')
-    this.fill.intensity = rainy ? .94 : .93 + .53 * day.factor
-    this.world.environmentIntensity = .16 + .16 * day.factor
+    this.fill.intensity = sunlightView ? .12 + .22 * day.factor : rainy ? .94 : .93 + .53 * day.factor
+    this.world.environmentIntensity = sunlightView ? .02 + .04 * day.factor : .16 + .16 * day.factor
+    if (this.shadowShell) this.shadowShell.visible = state.layer === 'sunlight'
     for (const name of ['Roof', 'GarageRoof']) {
       const target = this.deck.get(name)
       if (target) target.visible = !state.cutaway && !state.roofHidden
@@ -674,9 +707,9 @@ export class HouseScene {
     const tag = this.tags.get(room.id)!
     const {layer} = this.state
     const o = this.analysis.options
-    tag.classList.toggle('reading',layer !== 'none')
+    tag.classList.toggle('reading',layer !== 'none' && layer !== 'sunlight')
     tag.classList.toggle('focused',room.id===o.focus && layer!=='none')
-    if (layer==='none') {
+    if (layer==='none' || layer==='sunlight') {
       tag.textContent = room.name
       tag.removeAttribute('data-comfort')
       tag.removeAttribute('title')
@@ -1050,7 +1083,7 @@ export class HouseScene {
   private inspectFloor(event: PointerEvent) {
     const layer = this.state.layer
     this.probe.hidden = true
-    if (layer==='none' || this.view!=='plan' || this.tween || event.pointerType!=='mouse') return
+    if (layer==='none' || layer==='sunlight' || this.view!=='plan' || this.tween || event.pointerType!=='mouse') return
     const {offsetX:x,offsetY:y} = event
     const w = this.host.clientWidth, h = this.host.clientHeight
     this.ray.setFromCamera(new THREE.Vector2(x/w*2-1,1-y/h*2),this.activeCamera)

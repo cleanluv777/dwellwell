@@ -1,8 +1,8 @@
 import { labels as actionNames } from './life/interaction'
 import { devices, family, layerDefaults, palettes, type Metric, type Options, type Switch } from './layerData'
-import { acIds, acMode, acUnits, formatTime, layers, roomWindows, rooms, setAcMode, setOutdoorTemperature, setWindowState,
-  standardStates, ventilation, weather, windowIds, windowState,
-  type AcId, type AcMode, type EnvironmentDevice, type Layer, type State, type WindowId } from './simulation'
+import { acIds, acMode, acUnits, formatTime, layers, roomWindows, rooms, setAcMode, setOutdoorTemperature,
+  solarPosition, standardStates, sunSeasons, ventilation, weather, windowIds, windowState,
+  type AcId, type AcMode, type EnvironmentDevice, type Layer, type State, type SunSeason } from './simulation'
 import { climateReference, comfortLabels, comfortStatus, formatTemperatureRange, standardReference, temperatureRangeNote } from './thermalAssumptions'
 import type { LayerScene } from './layerScene'
 
@@ -11,13 +11,15 @@ const toggles:Record<Metric,Switch[]> = {
   temperature:['cooking'], humidity:['shower','showerOld','vent'], particles:['cooking','hood','purifier'], activity:[],
 }
 const notes = {
+  sunlight: '拖动时间滑块改变太阳高度角和方位角；选择春分/夏至/秋分/冬至观察广州不同季节的室内直射光斑与阴影。',
   temperature: '设置室外温度，观察低温、适宜和高温三档的窗与空调默认联动；也可以单独开关每扇窗和每台空调。数值为参数灵敏度范围，用于粗略舒适判断，不是统计置信区间；边框颜色表示舒适、临界、偏冷、偏热。',
-  humidity: '主卫淋浴与老人浴室淋浴可分别或同时打开，观察相应房间水雾。再开启排风，或打开任意房间的窗户比较室内外空气。',
-  particles: '粒子密度表示相对浓度。开启烹饪，再试试油烟机、客厅净化和开窗换气。',
+  humidity: '主卫淋浴与老人浴室淋浴可分别或同时打开，观察相应房间水雾。再开启排风；需要比较开窗时可回到局部分析使用客厅/厨房两扇窗。',
+  particles: '粒子密度表示相对浓度。开启烹饪，再试试油烟机、客厅净化；需要开窗换气时可回到局部分析使用客厅/厨房两扇窗。',
   activity: '颜色越深，停留越集中。标签显示房间累计时长，未停留的房间留空。',
 }
-const name = {temperature:'室内温度', humidity:'相对湿度', particles:'PM2.5 浓度', activity:'活动热力'}
+const name = {sunlight:'日照采光', temperature:'室内温度', humidity:'相对湿度', particles:'PM2.5 浓度', activity:'活动热力'}
 const icons = {
+  sunlight:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>',
   temperature:'<path d="M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0Z"/><path d="M12 8v9"/><circle cx="12" cy="17" r="1"/>',
   humidity:'<path d="M12 2C9 7 5 10 5 14a7 7 0 1 0 14 0c0-4-4-7-7-12Z"/><path d="M9 14q0 3 3 3"/>',
   particles:'<circle cx="7" cy="8" r="3"/><circle cx="16" cy="5" r="1.5"/><circle cx="16" cy="15" r="4"/><circle cx="6" cy="18" r="1.5"/>',
@@ -27,8 +29,6 @@ const choices = (key:string, pairs:string[][]) => '<div class="segmented">'+pair
   '<button data-'+key+'="'+value+'">'+label+'</button>').join('')+'</div>'
 const toggle = (key:string,label:string) => '<button aria-label="'+label+'" data-switch="'+key+'">'+label+'</button>'
 const pill = (key:string,label:string) => '<button type="button" role="switch" aria-label="'+label+'" class="pill-switch" data-switch="'+key+'"><span>'+label+'</span><i aria-hidden="true"></i></button>'
-const windowSwitch = (id:WindowId) => '<button type="button" role="switch" class="pill-switch" data-window="'+id+'" aria-pressed="false"><span>'+roomWindows[id].label+'</span><i aria-hidden="true"></i></button>'
-const windowSet = (layer:Metric) => layer==='particles' ? (['living','kitchen'] as WindowId[]) : windowIds
 const acModeLabel:Record<AcMode,string> = { off:'关闭', cool:'制冷', heat:'制热' }
 const acButtons = (state:State) => '<div class="switch-group ac-group"><h3>空调</h3><div class="ac-rows">'
   + acIds.map(id => '<div class="ac-row"><span>'+acUnits[id].label+'</span><div class="segmented ac-modes" role="group" aria-label="'+acUnits[id].label+'">'
@@ -40,6 +40,47 @@ const outdoorControl = (state:State) => '<div class="switch-group"><div class="s
   + '<input id="field-outdoor-temp" type="range" min="0" max="40" step="1" value="'+state.outdoorTemp+'">'
   + '<div class="range-labels"><span>0°C 低温</span><span>18–26°C 适宜</span><span>40°C 高温</span></div>'
   + '<p class="weather-note">切换温度区间时自动应用该档默认窗与空调；同一区间内可继续手动调整。</p></div>'
+
+function sunPositionLabel(state:State) {
+  const sun = solarPosition(state.time, state.sunSeason)
+  const altitude = Math.round(sun.elevation * 180 / Math.PI)
+  const azimuth = Math.round((sun.azimuth * 180 / Math.PI + 540) % 360)
+  return altitude < 0
+    ? '太阳在地平线下，当前时刻没有直射日照'
+    : '太阳高度角 ' + altitude + '° · 方位角 ' + azimuth + '°（从北顺时针）'
+}
+
+function sunControls(state:State) {
+  const time = formatTime(state.time)
+  return `
+    <div class="field-heading"><span><svg viewBox="0 0 24 24" aria-hidden="true">${icons.sunlight}</svg></span>
+      <div><small>空间分析 · 模拟</small><h1>${name.sunlight}</h1></div>
+      <button id="close-field" aria-label="关闭图层">×</button></div>
+    <section class="panel-section field-actions">
+      ${choices('metric',[['sunlight','采光'],['humidity','湿度'],['particles','PM2.5'],['activity','活动']])}
+      <p>${notes.sunlight}</p>
+      <div class="section-label"><label for="field-time">时间</label><output id="field-clock">${time}</output></div>
+      <input id="field-time" type="range" min="6" max="18" step=".1" value="${state.time}">
+      <p id="sun-position" class="weather-note">${sunPositionLabel(state)}</p>
+      <div class="section-label"><span>季节</span></div>
+      ${choices('season', Object.entries(sunSeasons).map(([key, value]) => [key, value.label]))}
+      <p class="weather-note">春分/夏至/秋分/冬至采用广州（23.17°N）典型日期。屋顶与部分外墙在视图中隐藏，但仍作为阴影遮挡体，阳光只会经门窗洞口进入室内。</p>
+      <div class="section-label"><span>天气</span></div>
+      ${choices('sky', Object.entries(weather).map(([key, value]) => [key, value.label]))}
+      <div class="sun-legend" aria-label="直射日照与阴影图例">
+        <span><i class="sun-swatch direct"></i>直射日照</span>
+        <span><i class="sun-swatch shade"></i>阴影区</span>
+      </div>
+    </section>
+    <section class="panel-section field-view">
+      <div class="section-label"><h2>观察视角</h2></div>
+      ${choices('perspective',[['plan','正交俯视'],['section','三维剖视']])}
+      <div class="switches">${toggle('labels','标签')}</div>
+    </section>
+    <section class="panel-section">
+      <details open><summary>模型说明</summary><p>时间滑块共用“模拟时间”。太阳高度角和方位角按广州纬度与季节日期计算。直射范围由阳光直射区与阴影区显示；漫射光只影响明暗，不标成直射。该演示用于设计比较，不是逐时照度或采光系数计算。</p></details>
+    </section>`
+}
 
 function standardLine(state: State) {
   const std = standardStates[state.weather]
@@ -63,8 +104,6 @@ function controls(layer:Metric,o:Options,detailed:boolean,state:State) {
     ${layer==='temperature'?outdoorControl(state)+acButtons(state):''}
     <div class="switch-group"><h3>设备</h3>
       <div class="switches">${toggles[layer].map(key=>pill(key,devices[key])).join('')}</div></div>
-    <div class="switch-group"><h3>窗户</h3>
-      <div class="window-switches">${windowSet(layer).map(windowSwitch).join('')}</div></div>
     <p id="field-windows" class="weather-note"></p>
     <div class="section-label"><label for="field-time">日照与天气</label><output id="field-clock"></output></div>
     <input id="field-time" type="range" min="6" max="18" step=".1" value="12">
@@ -100,7 +139,7 @@ function controls(layer:Metric,o:Options,detailed:boolean,state:State) {
       <div><small>空间分析 · ${standard ? '标准状态' : '模拟'}</small><h1>${name[layer]}</h1></div>
       <button id="close-field" aria-label="关闭图层">×</button></div>
     <section class="panel-section field-actions">
-      ${choices('metric',[['temperature','温度'],['humidity','湿度'],['particles','PM2.5'],['activity','活动']])}
+      ${choices('metric',[['sunlight','采光'],['humidity','湿度'],['particles','PM2.5'],['activity','活动']])}
       <p>${notes[layer]}</p>
       ${env}${activity?choices('source',[['family','家庭预设'],['today','玩家今天'],['all','生活累计']])+'<div id="activity-family">'+members+'</div><p id="life-summary"></p><button class="wide-secondary" id="clear-life">清除本次生活全部轨迹与统计</button>':''}${route}
     </section>
@@ -146,7 +185,7 @@ export class LayerPanel {
       const button = (event.target as HTMLElement).closest('button')
       if (!button) return
       const d = button.dataset
-      if (d.metric) return select(d.metric as Metric)
+      if (d.metric) return select(d.metric as Layer)
       if (d.perspective) return go(d.perspective)
       if (d.zone) return this.focus(d.zone)
       if(d.source)o.source=d.source as Options['source']
@@ -157,9 +196,7 @@ export class LayerPanel {
         this.field.stopActivityRoute()
       }
       if (d.sky) state.weather = d.sky as State['weather']
-      if (d.window) {
-        setWindowState(state, d.window as WindowId)
-      }
+      if (d.season) state.sunSeason = d.season as SunSeason
       if (d.ac && d.acMode) {
         setAcMode(state, d.ac as AcId, d.acMode as AcMode)
         state.preset = null
@@ -293,12 +330,35 @@ export class LayerPanel {
     this.divider.style.left = o.split+'%'
     if (changed) el('panel').scrollTop = 0
     if (off) { if (changed) this.root.replaceChildren(); return }
+    if (layer === 'sunlight') {
+      this.legend.hidden = true
+      this.divider.hidden = true
+      if (changed) {
+        this.history = []
+        this.root.innerHTML = sunControls(s)
+        this.root.style.setProperty('--accent', '#bd7a1e')
+      }
+      for (const [key, value] of Object.entries({ metric: layer, season: s.sunSeason, sky: s.weather, perspective: view })) {
+        this.root.querySelectorAll<HTMLButtonElement>('[data-' + key + ']').forEach(button =>
+          button.setAttribute('aria-pressed', String(button.dataset[key] === value)))
+      }
+      const labels = this.root.querySelector<HTMLButtonElement>('[data-switch="labels"]')
+      labels?.setAttribute('aria-pressed', String(o.labels))
+      labels?.setAttribute('aria-checked', String(o.labels))
+      const input = document.getElementById('field-time') as HTMLInputElement | null
+      if (input) input.valueAsNumber = s.time
+      const clock = document.getElementById('field-clock')
+      if (clock) clock.textContent = formatTime(s.time)
+      const position = document.getElementById('sun-position')
+      if (position) position.textContent = sunPositionLabel(s)
+      return
+    }
     const activity = layer==='activity'
     const {min,max,unit,name:label} = layers[layer]
     if (changed) {
       this.history = []
       this.root.innerHTML = controls(layer,o,detailed,s)
-      this.root.style.setProperty('--accent',({temperature:'#b75b25',humidity:'#226ca4',particles:'#19755d',activity:'#a55913'})[layer])
+      this.root.style.setProperty('--accent',({sunlight:'#bd7a1e',temperature:'#b75b25',humidity:'#226ca4',particles:'#19755d',activity:'#a55913'})[layer])
       this.legend.innerHTML = '<b>'+label+' · '+(detailed?'模拟':'标准状态')+'</b><div class="color-ramp"></div><div class="range-labels"><span>'+min+' '+unit+'</span><span>'+max+'+ '+unit+'</span></div>'
       this.legend.querySelector<HTMLElement>('.color-ramp')!.style.background = 'linear-gradient(to right,'+palettes[layer].join(',')+')'
     }
@@ -312,11 +372,6 @@ export class LayerPanel {
       b.setAttribute('aria-pressed',String(value))
       b.setAttribute('aria-checked',String(value))
       b.disabled = b.dataset.switch==='motion' && o.comparing
-    })
-    this.root.querySelectorAll<HTMLButtonElement>('[data-window]').forEach(b=>{
-      const open = windowState(s, b.dataset.window as WindowId)
-      b.setAttribute('aria-pressed', String(open))
-      b.setAttribute('aria-checked', String(open))
     })
     this.root.querySelectorAll<HTMLButtonElement>('[data-ac]').forEach(b=>{
       b.setAttribute('aria-pressed', String(acMode(s, b.dataset.ac as AcId) === b.dataset.acMode))

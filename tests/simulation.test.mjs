@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   acIds, acMode, acUnits, activeAlert, alarmAction, applyPreset, assistance, energy, home, incidents, initialState, presets,
   environmentPower, hotBandWindows, lightingAt, power, runoff, sensorLightingAt, setAcMode, setOutdoorTemperature, setRoomMode, settleSleepTimers,
-  standardSource, standardStates, sunlight, weather, waterLevel,
+  solarPosition, standardSource, standardStates, sunlight, weather, waterLevel,
 } from '../src/simulation.ts'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' ≠ ' + b)
@@ -256,4 +256,13 @@ test('安全求助可切换五个房间与视点', () => {
     assert.equal(event.view, point)
     assert.equal(event.position.length, 3)
   }
+})
+
+test('广州太阳位置随季节改变高度角和方位角', () => {
+  const spring = solarPosition(12, 'spring')
+  const summer = solarPosition(12, 'summer')
+  const winter = solarPosition(12, 'winter')
+  assert.ok(summer.elevation > spring.elevation && spring.elevation > winter.elevation)
+  assert.notEqual(spring.azimuth, summer.azimuth)
+  assert.ok(winter.factor > 0)
 })

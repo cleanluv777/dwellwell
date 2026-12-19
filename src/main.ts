@@ -5,8 +5,8 @@ import { LayerPanel } from './layerPanel'
 import { devices as environmentDevices } from './layerData'
 import { HouseScene, views } from './scene'
 import { alerts, assistancePoints, callPoints, currentIncident, devices, formatTime, home, incidents, initialState, irrigationRate, layers, modes, power, rooms, runoff,
-  energy, applyPreset, presets, setAcMode, setRoomMode, alarmAction, activeAlert, lightingAt, ratedPower, collectionArea, collectionEfficiency, sunlight, type Preset,
-  acIds, acMode, sensorIncidents, sensorRooms, setWindowState, settleSleepTimers, smartRooms, tankCapacity, ventilation, weather, type EnvironmentDevice, type HomeMode, type Incident, type Layer, type Mode, type SensorRoom,
+  energy, applyPreset, presets, setRoomMode, alarmAction, activeAlert, lightingAt, ratedPower, collectionArea, collectionEfficiency, sunlight, type Preset,
+  sensorIncidents, sensorRooms, setWindowState, settleSleepTimers, smartRooms, tankCapacity, ventilation, weather, type EnvironmentDevice, type HomeMode, type Incident, type Layer, type Mode, type SensorRoom,
   type SmartRoom, type Weather } from './simulation'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -18,7 +18,9 @@ const cutaway = element<HTMLButtonElement>('section')
 const overlay = element('loading')
 let analysis: LayerPanel
 const modeViews: Record<Mode, string> = { overview: 'overview', safety: 'room4', comfort: 'living', green: 'roof', smart: 'living' }
-const layerOptions = Object.entries(layers).map(([key, layer]) => '<option value="' + key + '">' + layer.name + '</option>').join('')
+const layerOptions = Object.entries(layers)
+  .filter(([key]) => key !== 'temperature')
+  .map(([key, layer]) => '<option value="' + key + '">' + layer.name + '</option>').join('')
 const state = initialState()
 let resumeLife = false
 const security = new SecurityCenter(state, openSecurity, resolveSecurity, () => {
@@ -61,7 +63,7 @@ element('shortcuts').innerHTML = `
   <div class="quick-grid">${Object.entries(quickLabels).map(([id, title]) =>
     `<button data-camera="${id}">${title}</button>`).join('')}</div>
   <h2>环境与活动</h2>
-  <div class="quick-list">${Object.entries(layers).map(([id, layer]) =>
+  <div class="quick-list">${Object.entries(layers).filter(([id]) => id !== 'temperature').map(([id, layer]) =>
     `<button data-layer="${id}">${layer.name}</button>`).join('')}</div>
   <details class="keys"><summary>键盘操作</summary>
   <p>R 回到总览 · F 聚焦<br>H 净屏 · 空格暂停演示</p>
@@ -166,7 +168,7 @@ const controls = {
       <div class="category-heading"><span class="category-kicker">02</span>
         <div><h2>空间分析</h2><p>空间热力与人员分布；每个模块都可以独立打开。</p></div></div>
       <div class="analysis-cards">
-        <button type="button" data-layer="temperature"><b>室内温度</b><span>窗、日照、天气与空调</span></button>
+        <button type="button" data-layer="sunlight"><b>日照采光</b><span>太阳位置、室内阴影与直射范围</span></button>
         <button type="button" data-layer="humidity"><b>湿度</b><span>淋浴、排风与开窗</span></button>
         <button type="button" data-layer="particles"><b>PM2.5</b><span>烹饪、油烟机与净化</span></button>
         <button type="button" data-layer="activity"><b>活动（人流路线）</b><span>三名成员的停留与路线</span></button>
@@ -270,7 +272,7 @@ const controls = {
       <div class="section-label"><h3>环境设备</h3><strong id="env-count" class="state-tag"></strong></div>
       <div class="env-switches" id="env-summary"></div>
       <p class="weather-note" id="env-power"></p>
-      <p class="weather-note">与温度、湿度、PM2.5 图层共用状态；全屋预设会联动关闭，手动开关会取消当前预设。</p>
+      <p class="weather-note">与空间分析图层共用状态；全屋预设会联动关闭，手动开关会取消当前预设。</p>
     </section>`
 
 
@@ -436,8 +438,7 @@ function sync() {
         + '<span>' + room.label + '</span><b>' + (state.presence[id as SensorRoom] ? '有人' : '无人') + '</b></button>').join('')
     const envKeys = (Object.keys(environmentDevices) as EnvironmentDevice[]).filter(key => key !== 'cooling')
     const activeEnv = envKeys.filter(key => state.env[key])
-    const activeAc = acIds.filter(id => acMode(state, id) !== 'off').length
-    readout('env-count', activeEnv.length + activeAc + ' 台开启')
+    readout('env-count', activeEnv.length + ' 台开启')
     readout('env-power', '环境设备合计 ' + (result.cooling + result.shower + result.showerOld + result.vent
       + result.hood + result.purifier + result.stove).toFixed(2) + ' kW')
     element('env-summary').innerHTML = envKeys.map(key =>
@@ -667,6 +668,7 @@ function setLayer(layer: Layer) {
     }
     state.selected = null
     state.cutaway = true
+    if (layer === 'sunlight') return setView('plan')
     if (entering) return setView('plan')
   }
   sync()
@@ -700,19 +702,19 @@ const tourSteps: TourStep[] = [
     focus: 'window-state',
   },
   {
-    title: '开窗联动图层',
-    text: '两扇窗保持开启，温度、湿度和 PM2.5 图层读取室内外混合空气；平面视图可对照各房间读数。',
+    title: '日照与室内光影',
+    text: '两扇窗保持开启，进入日照采光图层；拖动时间滑块观察太阳方向和室内光影。',
     duration: 7,
-    enter: () => setLayer('temperature'),
-    focus: 'field-windows',
+    enter: () => setLayer('sunlight'),
+    focus: 'field-time',
   },
   {
     title: '全屋设备与用电',
-    text: '切换到智慧页并打开客厅空调，环境设备状态与顶部全屋用电实时联动。',
+    text: '切换到智慧页并打开厨房烹饪，环境设备状态与顶部全屋用电实时联动。',
     duration: 7,
     enter: () => {
       changeMode('smart', true)
-      setAcMode(state, 'living', 'cool')
+      state.env.cooking = true
       state.preset = null
       setWindowState(state, 'living', false)
       setWindowState(state, 'kitchen', false)
