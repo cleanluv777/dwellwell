@@ -404,6 +404,14 @@ body.clean .viewport { height: 100%; border: 0; border-radius: 0; }
 .sun-swatch { width:12px; height:12px; border-radius:3px; display:inline-block; border:1px solid #00000014; }
 .sun-swatch.direct { background:#ffe08a; box-shadow:0 0 0 2px #f0c45f33; }
 .sun-swatch.shade { background:#596b63; }
+.airflow-legend { flex-wrap:wrap; gap:8px 12px; }
+.air-swatch { width:10px; height:10px; border-radius:50%; display:inline-block; }
+.air-swatch.wind { background:#59d7ff; }
+.air-swatch.mech { background:#ff9f43; }
+.air-swatch.ac { background:#c49cff; }
+.air-swatch.stack { background:#ffd166; }
+.airflow-actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin-top:10px; }
+.airflow-actions button { padding:7px 4px; font-size:10px; }
 #analysis:has([data-member]) #field-detail { display:flex; justify-content:space-between; gap:6px; background:#f8edda; color:#7b441c; }
 #analysis:has([data-member]) #field-rooms { display:flex; flex-direction:column; }
 #analysis p { margin:10px 0; }

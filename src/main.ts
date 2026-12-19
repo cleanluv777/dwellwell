@@ -19,7 +19,7 @@ const overlay = element('loading')
 let analysis: LayerPanel
 const modeViews: Record<Mode, string> = { overview: 'overview', safety: 'room4', comfort: 'living', green: 'roof', smart: 'living' }
 const layerOptions = Object.entries(layers)
-  .filter(([key]) => key !== 'temperature')
+  .filter(([key]) => key !== 'temperature' && key !== 'humidity')
   .map(([key, layer]) => '<option value="' + key + '">' + layer.name + '</option>').join('')
 const state = initialState()
 let resumeLife = false
@@ -63,7 +63,7 @@ element('shortcuts').innerHTML = `
   <div class="quick-grid">${Object.entries(quickLabels).map(([id, title]) =>
     `<button data-camera="${id}">${title}</button>`).join('')}</div>
   <h2>环境与活动</h2>
-  <div class="quick-list">${Object.entries(layers).filter(([id]) => id !== 'temperature').map(([id, layer]) =>
+  <div class="quick-list">${Object.entries(layers).filter(([id]) => id !== 'temperature' && id !== 'humidity').map(([id, layer]) =>
     `<button data-layer="${id}">${layer.name}</button>`).join('')}</div>
   <details class="keys"><summary>键盘操作</summary>
   <p>R 回到总览 · F 聚焦<br>H 净屏 · 空格暂停演示</p>
@@ -169,7 +169,7 @@ const controls = {
         <div><h2>空间分析</h2><p>空间热力与人员分布；每个模块都可以独立打开。</p></div></div>
       <div class="analysis-cards">
         <button type="button" data-layer="sunlight"><b>日照采光</b><span>太阳位置、室内阴影与直射范围</span></button>
-        <button type="button" data-layer="humidity"><b>湿度</b><span>淋浴、排风与开窗</span></button>
+        <button type="button" data-layer="airflow"><b>全屋气流</b><span>门窗、排风与机械送风路径</span></button>
         <button type="button" data-layer="particles"><b>PM2.5</b><span>烹饪、油烟机与净化</span></button>
         <button type="button" data-layer="activity"><b>活动（人流路线）</b><span>三名成员的停留与路线</span></button>
       </div>
@@ -668,7 +668,7 @@ function setLayer(layer: Layer) {
     }
     state.selected = null
     state.cutaway = true
-    if (layer === 'sunlight') return setView('plan')
+    if (layer === 'sunlight' || layer === 'airflow') return setView('plan')
     if (entering) return setView('plan')
   }
   sync()

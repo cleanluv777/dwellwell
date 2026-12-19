@@ -59,9 +59,9 @@ export const sites:Site[]=[
   site('pool','泳池台阶','PoolWater','yard',-7.71,-9.45,N,['EnterPool'],-7.71,-11.68,0,1.5),
   site('sensor','泳池感应器','PoolSensor','yard',-2.48,-9.55,S,['alarm']),
   site('lounge','池畔躺椅','Lounger_cushion001','yard',-4.93,-9.64,N,['LeanBack','SitIdle'],-5.55,-9.74,.412),
-  site('garage','车库门磁','GaragePanel','yard',11.26,4.37,N,['garage','alarm']),
-  site('garageIn','车库内开关','GarageSensor','garage',11.08,3.26,S,['garage']),
-  site('car','车辆','Car_lower_body','garage',10.99,.78,W,['car'])
+  site('garage','车库门磁','GaragePanel','yard',6.20,-10.14,E,['garage','alarm']),
+  site('garageIn','车库内开关','GarageSensor','garage',7.30,-10.24,W,['garage']),
+  site('car','车辆','Car_lower_body','garage',7.45,-11.65,E,['car'])
 ]
 export const poolExit=site('exit','泳池台阶','PoolWater','pool',-7.71,-11.68,N,['ExitPool'],-7.71,-9.45)
 export function choices(site:Site,p:Player,s:State){

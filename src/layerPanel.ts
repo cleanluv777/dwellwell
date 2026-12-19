@@ -1,8 +1,8 @@
 import { labels as actionNames } from './life/interaction'
 import { devices, family, layerDefaults, palettes, type Metric, type Options, type Switch } from './layerData'
-import { acIds, acMode, acUnits, formatTime, layers, roomWindows, rooms, setAcMode, setOutdoorTemperature,
+import { acIds, acMode, acUnits, airflowDoors, airflowMechanical, formatTime, layers, roomWindows, rooms, setAcMode, setOutdoorTemperature,
   solarPosition, standardStates, sunSeasons, ventilation, weather, windowIds, windowState,
-  type AcId, type AcMode, type EnvironmentDevice, type Layer, type State, type SunSeason } from './simulation'
+  type AcId, type AcMode, type EnvironmentDevice, type Layer, type State, type SunSeason, type WindowId } from './simulation'
 import { climateReference, comfortLabels, comfortStatus, formatTemperatureRange, standardReference, temperatureRangeNote } from './thermalAssumptions'
 import type { LayerScene } from './layerScene'
 
@@ -12,14 +12,16 @@ const toggles:Record<Metric,Switch[]> = {
 }
 const notes = {
   sunlight: '拖动时间滑块改变太阳高度角和方位角；选择春分/夏至/秋分/冬至观察广州不同季节的室内直射光斑与阴影。',
+  airflow: '全屋粒子显示空气从门窗进入、在房间之间流动并从另一侧或排风设备排出的路径。青色为室外自然进风，橙色为机械排风，紫色为空调送风，黄色为热压上升气流。',
   temperature: '设置室外温度，观察低温、适宜和高温三档的窗与空调默认联动；也可以单独开关每扇窗和每台空调。数值为参数灵敏度范围，用于粗略舒适判断，不是统计置信区间；边框颜色表示舒适、临界、偏冷、偏热。',
   humidity: '主卫淋浴与老人浴室淋浴可分别或同时打开，观察相应房间水雾。再开启排风；需要比较开窗时可回到局部分析使用客厅/厨房两扇窗。',
   particles: '粒子密度表示相对浓度。开启烹饪，再试试油烟机、客厅净化；需要开窗换气时可回到局部分析使用客厅/厨房两扇窗。',
   activity: '颜色越深，停留越集中。标签显示房间累计时长，未停留的房间留空。',
 }
-const name = {sunlight:'日照采光', temperature:'室内温度', humidity:'相对湿度', particles:'PM2.5 浓度', activity:'活动热力'}
+const name = {sunlight:'日照采光', airflow:'全屋气流', temperature:'室内温度', humidity:'相对湿度', particles:'PM2.5 浓度', activity:'活动热力'}
 const icons = {
   sunlight:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>',
+  airflow:'<path d="M3 8c3-3 5 3 8 0s4-3 7 0M3 13c3-3 5 3 8 0s4-3 7 0M3 18c3-3 5 3 8 0s4-3 7 0"/>',
   temperature:'<path d="M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0Z"/><path d="M12 8v9"/><circle cx="12" cy="17" r="1"/>',
   humidity:'<path d="M12 2C9 7 5 10 5 14a7 7 0 1 0 14 0c0-4-4-7-7-12Z"/><path d="M9 14q0 3 3 3"/>',
   particles:'<circle cx="7" cy="8" r="3"/><circle cx="16" cy="5" r="1.5"/><circle cx="16" cy="15" r="4"/><circle cx="6" cy="18" r="1.5"/>',
@@ -57,7 +59,7 @@ function sunControls(state:State) {
       <div><small>空间分析 · 模拟</small><h1>${name.sunlight}</h1></div>
       <button id="close-field" aria-label="关闭图层">×</button></div>
     <section class="panel-section field-actions">
-      ${choices('metric',[['sunlight','采光'],['humidity','湿度'],['particles','PM2.5'],['activity','活动']])}
+      ${choices('metric',[['sunlight','采光'],['airflow','气流'],['particles','PM2.5'],['activity','活动']])}
       <p>${notes.sunlight}</p>
       <div class="section-label"><label for="field-time">时间</label><output id="field-clock">${time}</output></div>
       <input id="field-time" type="range" min="6" max="18" step=".1" value="${state.time}">
@@ -78,7 +80,51 @@ function sunControls(state:State) {
       <div class="switches">${toggle('labels','标签')}</div>
     </section>
     <section class="panel-section">
-      <details open><summary>模型说明</summary><p>时间滑块共用“模拟时间”。太阳高度角和方位角按广州纬度与季节日期计算。直射范围由阳光直射区与阴影区显示；漫射光只影响明暗，不标成直射。本模式会关闭所有室内人工灯（房间主灯、感应灯和床头灯），但不改变窗帘和门窗状态；该演示用于设计比较，不是逐时照度或采光系数计算。</p></details>
+      <details open><summary>模型说明</summary><p>时间滑块共用“模拟时间”。太阳高度角和方位角按广州纬度与季节日期计算。室内柔和补光使用按季节预计算的天空漫射系数；允许窗户过曝，直射光斑作为细节。本模式会关闭所有室内人工灯（房间主灯、感应灯和床头灯），但不改变窗帘和门窗状态；该演示用于设计比较，不是逐时照度或采光系数计算。</p></details>
+    </section>`
+}
+
+const airToggle = (kind:'window'|'door'|'mech', id:string, label:string) =>
+  '<button type="button" role="switch" class="pill-switch" data-air-'+kind+'="'+id+'" aria-pressed="false"><span>'+label+'</span><i aria-hidden="true"></i></button>'
+
+function airflowControls(state:State) {
+  const doorIds = Object.keys(airflowDoors) as (keyof typeof airflowDoors)[]
+  return `
+    <div class="field-heading"><span><svg viewBox="0 0 24 24" aria-hidden="true">${icons.airflow}</svg></span>
+      <div><small>空间分析 · 实时</small><h1>${name.airflow}</h1></div>
+      <button id="close-field" aria-label="关闭图层">×</button></div>
+    <section class="panel-section field-actions">
+      ${choices('metric',[['sunlight','采光'],['airflow','气流'],['particles','PM2.5'],['activity','活动']])}
+      <p>${notes.airflow}</p>
+      <div class="sun-legend airflow-legend" aria-label="气流颜色图例">
+        <span><i class="air-swatch wind"></i>室外进风</span>
+        <span><i class="air-swatch mech"></i>机械排风</span>
+        <span><i class="air-swatch ac"></i>空调送风</span>
+        <span><i class="air-swatch stack"></i>热压</span>
+      </div>
+      <div class="airflow-actions">
+        <button type="button" data-air-all="windows-open">外窗全开</button>
+        <button type="button" data-air-all="windows-close">外窗全关</button>
+        <button type="button" data-air-all="doors-open">门全开</button>
+        <button type="button" data-air-all="doors-close">门全关</button>
+      </div>
+      <details open><summary>外窗 ${windowIds.length} 扇</summary>
+        <div class="window-switches">${windowIds.map(id => airToggle('window', id, roomWindows[id].label)).join('')}</div>
+      </details>
+      <details open><summary>门 ${doorIds.length} 扇</summary>
+        <div class="window-switches">${doorIds.map(id => airToggle('door', id, airflowDoors[id].label)).join('')}</div>
+      </details>
+      <div class="section-label"><h3>机械通风</h3></div>
+      <div class="switches">${Object.entries(airflowMechanical).map(([id, value]) => airToggle('mech', id, value.label)).join('')}</div>
+      <p class="weather-note">空气初始全部门窗打开；气流使用独立状态，不会改动采光、PM2.5 或智能家居的门窗状态。</p>
+    </section>
+    <section class="panel-section field-view">
+      <div class="section-label"><h2>观察视角</h2></div>
+      ${choices('perspective',[['plan','正交俯视'],['section','三维剖视']])}
+      <div class="switches">${toggle('labels','标签')}</div>
+    </section>
+    <section class="panel-section">
+      <details open><summary>模型说明</summary><p>按广州夏季东南风作为默认自然进风方向：南/东侧开启窗为进风口，北/西侧开启窗和北向入户门为排风口。粒子沿房间与门洞组成的网络流动；关闭门窗会切断对应路径。卫生间排风、厨房油烟机为机械排风，空调送风为机械送风，热压为公共区上升气流。该演示用于解释通风路径，不是 CFD 或换气次数计算。</p></details>
     </section>`
 }
 
@@ -139,7 +185,7 @@ function controls(layer:Metric,o:Options,detailed:boolean,state:State) {
       <div><small>空间分析 · ${standard ? '标准状态' : '模拟'}</small><h1>${name[layer]}</h1></div>
       <button id="close-field" aria-label="关闭图层">×</button></div>
     <section class="panel-section field-actions">
-      ${choices('metric',[['sunlight','采光'],['humidity','湿度'],['particles','PM2.5'],['activity','活动']])}
+      ${choices('metric',[['sunlight','采光'],['airflow','气流'],['particles','PM2.5'],['activity','活动']])}
       <p>${notes[layer]}</p>
       ${env}${activity?choices('source',[['family','家庭预设'],['today','玩家今天'],['all','生活累计']])+'<div id="activity-family">'+members+'</div><p id="life-summary"></p><button class="wide-secondary" id="clear-life">清除本次生活全部轨迹与统计</button>':''}${route}
     </section>
@@ -197,6 +243,24 @@ export class LayerPanel {
       }
       if (d.sky) state.weather = d.sky as State['weather']
       if (d.season) state.sunSeason = d.season as SunSeason
+      if (d.airWindow) {
+        state.airflow.windows[d.airWindow as WindowId] = !state.airflow.windows[d.airWindow as WindowId]
+      }
+      if (d.airDoor) {
+        state.airflow.doors[d.airDoor as keyof typeof airflowDoors] = !state.airflow.doors[d.airDoor as keyof typeof airflowDoors]
+      }
+      if (d.airMech) {
+        state.airflow.mechanical[d.airMech as keyof typeof airflowMechanical] =
+          !state.airflow.mechanical[d.airMech as keyof typeof airflowMechanical]
+      }
+      if (d.airAll) {
+        const [what, mode] = d.airAll.split('-')
+        const open = mode === 'open'
+        if (what === 'windows') windowIds.forEach(id => { state.airflow.windows[id] = open })
+        if (what === 'doors') Object.keys(airflowDoors).forEach(id => {
+          state.airflow.doors[id as keyof typeof airflowDoors] = open
+        })
+      }
       if (d.ac && d.acMode) {
         setAcMode(state, d.ac as AcId, d.acMode as AcMode)
         state.preset = null
@@ -330,6 +394,29 @@ export class LayerPanel {
     this.divider.style.left = o.split+'%'
     if (changed) el('panel').scrollTop = 0
     if (off) { if (changed) this.root.replaceChildren(); return }
+    if (layer === 'airflow') {
+      this.legend.hidden = true
+      this.divider.hidden = true
+      if (changed) {
+        this.history = []
+        this.root.innerHTML = airflowControls(s)
+        this.root.style.setProperty('--accent', '#2f8e92')
+      }
+      for (const [key, value] of Object.entries({ metric: layer, perspective: view })) {
+        this.root.querySelectorAll<HTMLButtonElement>('[data-' + key + ']').forEach(button =>
+          button.setAttribute('aria-pressed', String(button.dataset[key] === value)))
+      }
+      const labels = this.root.querySelector<HTMLButtonElement>('[data-switch="labels"]')
+      labels?.setAttribute('aria-pressed', String(o.labels))
+      labels?.setAttribute('aria-checked', String(o.labels))
+      this.root.querySelectorAll<HTMLButtonElement>('[data-air-window]').forEach(button =>
+        button.setAttribute('aria-pressed', String(s.airflow.windows[button.dataset.airWindow as WindowId])))
+      this.root.querySelectorAll<HTMLButtonElement>('[data-air-door]').forEach(button =>
+        button.setAttribute('aria-pressed', String(s.airflow.doors[button.dataset.airDoor as keyof typeof airflowDoors])))
+      this.root.querySelectorAll<HTMLButtonElement>('[data-air-mech]').forEach(button =>
+        button.setAttribute('aria-pressed', String(s.airflow.mechanical[button.dataset.airMech as keyof typeof airflowMechanical])))
+      return
+    }
     if (layer === 'sunlight') {
       this.legend.hidden = true
       this.divider.hidden = true

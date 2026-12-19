@@ -48,8 +48,13 @@ export function installDoors(model:Object3D){
     for(const name of ['roller','hanger'])for(const j of [2*i,2*i+1])group.attach(get('Sliding_door_'+name+suffix(j)))
   }
   // 进入门洞前打开，离开后复位。用人物位置驱动，跟随相机本身不会触发开门。
-  return (p?:{x:number,z:number})=>{
-    for(const {group,axis,travel,center} of doors){
+  return (p?:{x:number,z:number}, opened?:boolean[])=>{
+    for(const [index,{group,axis,travel,center}] of doors.entries()){
+      if (opened) {
+        group.position[axis]=travel*(opened[index]?1:0)
+        group.updateMatrixWorld(true)
+        continue
+      }
       const d=p?Math.hypot(p.x-center.x,p.z-center.z):2
       const t=Math.max(0,Math.min(1,(1.55-d)/.8))
       group.position[axis]=travel*t*t*(3-2*t)

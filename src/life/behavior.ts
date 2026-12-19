@@ -93,7 +93,7 @@ export class Behavior {
   }
   resolve(p:Player,s:State){
     if(!activeAlert(s))return
-    if(s.incident==='garage'&&p.x>7.8&&p.x<11.5&&Math.abs(p.z-3.76)<.55)return this.toast('请先离开卷门下方') // 核对新东侧卷门下净空。
+    if(s.incident==='garage'&&Math.abs(p.x-6.80)<.55&&p.z>-13.15&&p.z<-10.20)return this.toast('请先离开卷门下方') // 核对新西侧卷门下净空。
     if(s.incident==='smoke')s.env.cooking=false
     alarmAction(s,s.alert==='pending'?'confirm':'clear')
   }

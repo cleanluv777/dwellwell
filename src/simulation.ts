@@ -2,7 +2,7 @@ import house from './house.json' with { type: 'json' }
 
 export const rooms = house.rooms
 export type Mode = 'overview' | 'safety' | 'comfort' | 'green' | 'smart'
-export type Layer = 'none' | 'sunlight' | 'temperature' | 'humidity' | 'particles' | 'activity'
+export type Layer = 'none' | 'sunlight' | 'airflow' | 'temperature' | 'humidity' | 'particles' | 'activity'
 export type Weather = 'sunny' | 'cloudy' | 'overcast' | 'rain'
 export type SunSeason = 'spring' | 'summer' | 'autumn' | 'winter'
 export const sunSeasons = {
@@ -11,6 +11,40 @@ export const sunSeasons = {
   autumn: { label: '秋分', day: 266 },
   winter: { label: '冬至', day: 355 },
 } as const
+export type AirflowMechanical = 'bathExhaust' | 'kitchenHood' | 'acSupply' | 'stack'
+export const airflowMechanical = {
+  bathExhaust: { label: '卫生间排风' },
+  kitchenHood: { label: '厨房油烟机' },
+  acSupply: { label: '空调送风' },
+  stack: { label: '热压 / 烟囱效应' },
+} as const
+export type AirflowDoorId = 'room4_dining' | 'room1_living' | 'study_dining' | 'primary_dining'
+  | 'child_bath' | 'primary_bath' | 'oldbath_dining' | 'room4_bath' | 'room1_bath' | 'entry' | 'garage'
+export const airflowDoors: Record<AirflowDoorId, { label: string; rooms: [string, string] }> = {
+  room4_dining: { label: '老人房1 ↔ 餐厅', rooms: ['room4', 'dining'] },
+  room1_living: { label: '老人房2 ↔ 客厅', rooms: ['room1', 'living'] },
+  study_dining: { label: '儿童房 ↔ 餐厅', rooms: ['study', 'dining'] },
+  primary_dining: { label: '主卧套间 ↔ 餐厅', rooms: ['primary', 'dining'] },
+  child_bath: { label: '儿童房 ↔ 儿童房卫', rooms: ['study', 'room7'] },
+  primary_bath: { label: '主卧 ↔ 主卧卫', rooms: ['primary', 'bath'] },
+  oldbath_dining: { label: '老人浴室 ↔ 餐厅', rooms: ['oldbath', 'dining'] },
+  room4_bath: { label: '老人房1 ↔ 老人房1卫', rooms: ['room4', 'room2'] },
+  room1_bath: { label: '老人房2 ↔ 老人房2卫', rooms: ['room1', 'room3'] },
+  entry: { label: '入户门 ↔ 玄关', rooms: ['hall', 'outside'] },
+  garage: { label: '车库门 ↔ 室外', rooms: ['garage', 'outside'] },
+}
+export interface AirflowState {
+  windows: Record<WindowId, boolean>
+  doors: Record<AirflowDoorId, boolean>
+  mechanical: Record<AirflowMechanical, boolean>
+}
+export function initialAirflow(): AirflowState {
+  return {
+    windows: Object.fromEntries(windowIds.map(id => [id, true])) as Record<WindowId, boolean>,
+    doors: Object.fromEntries(Object.keys(airflowDoors).map(id => [id, true])) as Record<AirflowDoorId, boolean>,
+    mechanical: { bathExhaust: false, kitchenHood: false, acSupply: false, stack: false },
+  }
+}
 export type AlertState = 'ready' | 'pending' | 'confirmed' | 'cleared'
 export type Incident = 'assistance' | 'smoke' | 'pool' | 'garage'
 export type SmartRoom = 'living' | 'primary' | 'study'
@@ -87,6 +121,7 @@ export const modes = {
 export const layers = {
   none: { name: '图层：关闭', min: 0, max: 0, unit: '', index: 0 },
   sunlight: { name: '采光', min: 0, max: 0, unit: '', index: 0 },
+  airflow: { name: '气流', min: 0, max: 0, unit: '', index: 0 },
   temperature: { name: '温度', min: 20, max: 32, unit: '°C', index: 0 },
   humidity: { name: '相对湿度', min: 40, max: 90, unit: '%', index: 1 },
   particles: { name: 'PM2.5', min: 0, max: 48, unit: 'µg/m³', index: 2 },
@@ -195,7 +230,7 @@ export const incidents = {
   },
   garage: {
     label: '车库门未关', sensor: 'garage', lamp: 'garage', room: null, view: 'garage',
-    name: '车库门磁', location: '车库入口', position: [11.16, 2.32, 3.98], interior: false,
+    name: '车库门磁', location: '车库入口', position: [6.70, 2.32, -10.24], interior: false,
     trigger: '模拟车库门未关', action: '联动关闭车库门', finish: '验门并解除',
     steps: ['门磁报出车库门未关闭', '卷门落下，模拟状态已关闭', '验门完成，恢复监测'],
   },
@@ -257,6 +292,7 @@ export interface State {
   roofHidden: boolean
   time: number
   sunSeason: SunSeason
+  airflow: AirflowState
   weather: Weather
   rainfall: number
   irrigating: boolean
@@ -285,7 +321,7 @@ export interface State {
 
 export function initialState(mode: Mode = 'overview'): State {
   return {
-    mode, layer: 'none', cutaway: mode === 'safety', roofHidden: false, time: 12, sunSeason: 'spring',
+    mode, layer: 'none', cutaway: mode === 'safety', roofHidden: false, time: 12, sunSeason: 'spring', airflow: initialAirflow(),
     weather: 'sunny', rainfall: 14, irrigating: false, baseLoad: 2.9,
     preset: 'home', armed: false, garageClosed: false, paused: false, alarmAt: undefined, alert: 'ready', incident: 'assistance',
     smartRoom: 'living', roomModes: { living: 'home', primary: 'home', study: 'home' }, assistPoint: 'room4',

@@ -236,7 +236,7 @@ for(const [id,event,key] of [['stove','smoke','2'],['garage','garage','mouse'],[
       b.contact=(j,p,s)=>{if(j.action==='alarm')hits++;contact(j,p,s)}
     })
     for(let n=1;n<=2;n++){
-      await place(id,id==='stove'?{food:n===1?'empty':'raw'}:id==='garage'?{z:4.8}:{})
+      await place(id,id==='stove'?{food:n===1?'empty':'raw'}:{})
       if(id==='sensor'&&n===1)await click('#life-prompt')
       else await press('e')
       if(key==='mouse')await click('#life-menu [data-l=alarm]')

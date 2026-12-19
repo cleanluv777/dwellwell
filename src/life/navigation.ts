@@ -25,7 +25,7 @@ export function intersects(x:number,z:number,rect:Rect,r:number){
   // 求矩形上最近点，用距离平方和人物半径平方比较，允许从圆角侧滑过。
   return (x-clamp(x,rect[0],rect[2]))**2+(z-clamp(z,rect[1],rect[3]))**2<r*r
 }
-export const garage:Rect=[8.27,3.68,11.17,3.84]
+export const garage:Rect=[6.72,-13.13,6.88,-10.23]
 export function blocked(boxes:Rect[],x:number,z:number,closed:boolean,r:number) {
   if(x< -11.50||x>11.50||z< -13.55||z>9.95||closed&&intersects(x,z,garage,r))return true
   for(const b of boxes)if(intersects(x,z,b,r))return true

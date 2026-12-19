@@ -14,6 +14,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { LayerScene } from './layerScene'
+import { AirflowScene } from './airflowScene'
 import { installCompat } from './compat'
 import { type Room } from './layerData'
 import { comfortLabels, comfortStatus, formatTemperatureRange } from './thermalAssumptions'
@@ -22,7 +23,8 @@ import { Resident } from './resident'
 import { CinemaScreen, Rain, Smoke, waterNormals } from './effects'
 import { SkyDome, skyPalettes } from './sky'
 import { applyGroundTexture, applyModelTextures, groundGeometry, loadSurfaceTextures, type SurfaceLibrary } from './materials'
-import { callPoints, currentIncident, devices, home, initialState, lightingAt, solarPosition, sensorLightingAt, sensorRooms, waterLevel, layers, energy, activeAlert, rooms, smartRooms, windowState, type SensorRoom, type WindowId,
+import { daylightBake } from './daylightBake'
+import { airflowDoors, callPoints, currentIncident, devices, home, initialState, lightingAt, solarPosition, sensorLightingAt, sensorRooms, waterLevel, layers, energy, activeAlert, rooms, smartRooms, windowState, type SensorRoom, type WindowId,
   sunlight, tankCapacity, weather, type SmartRoom, type State } from './simulation'
 
 type Point = [number, number, number]
@@ -70,7 +72,7 @@ export const views: Record<string, { title: string; camera: Point; target: Point
   roof: { title: '光伏屋顶', camera: [11.4, 11.44, 10.0], target: [1.2, 3.32, -.5] },
   garden: { title: '花园视点', camera: [-14, 7.2, -20], target: [-6.5, .9, -9.2] },
   pool: { title: '泳池视点', camera: [-14, 5.3, -23], target: [-4.8, 1.1, -9.6] },
-  garage: { title: '车库视点', camera: [14.37, 4.9, 10.6], target: [9.77, 1.44, 3.64] },
+  garage: { title: '车库视点', camera: [2.4, 4.8, -7.0], target: [7.6, 1.44, -11.1] },
   harvest: { title: '雨水回收', camera: [-15, 9.2, 8.5], target: [-9.8, 1.5, 2.5] },
   entry: { title: '入户视点', camera: [2.4, 2.8, -23], target: [1.22, 1.45, -6.0] },
 }
@@ -199,6 +201,7 @@ export class HouseScene {
   life?:Life
   private doors?:ReturnType<typeof installDoors>
   readonly analysis = new LayerScene()
+  private readonly airflow = new AirflowScene()
   private readonly orthographic = new THREE.OrthographicCamera(-1,1,1,-1,.05,110)
   private activeCamera: THREE.Camera = this.camera
   private readonly positions = new Map(rooms.map(room => [room.id, new THREE.Vector3(room.position[0], .24, room.position[1])]))
@@ -328,7 +331,7 @@ export class HouseScene {
       ...this.sensorLights.map(sensor => sensor.fixture))
     this.bedside[0].position.set(6.68,1.10,3.10) // 主卧床头柜。
     this.bedside[1].position.set(4.73,1.10,-.75) // 儿童房床头柜。
-    this.world.add(this.analysis.group, this.halo,...this.bedside)
+    this.world.add(this.analysis.group, this.airflow.group, this.halo,...this.bedside)
 
     for (const room of rooms) {
       const [x0, z0, x1, z1] = room.bounds
@@ -407,6 +410,7 @@ export class HouseScene {
       if (!object) throw new Error('模型缺少节点 ' + name)
       this.deck.set(name, object)
     }
+    this.moveGarage()
     this.shadowShell = this.createShadowShell()
     this.world.add(this.shadowShell)
     for (const device of devices) {
@@ -624,6 +628,29 @@ export class HouseScene {
     return shell
   }
 
+  // Move the complete garage module north to the pool's z-centre and turn it
+  // 90° so the existing south-facing door now faces west.
+  // The garage roof, car, door, sensor and driveway rotate/translate as one
+  // rigid unit; the old driveway is therefore removed from its old position.
+  private moveGarage() {
+    const pivot = new THREE.Group()
+    pivot.name = 'GarageMovePivot'
+    pivot.position.set(9.7, 0, .86)
+    const model = this.model!
+    model.add(pivot)
+    for (const name of ['Garage', 'GarageRoof', 'GarageSensor', 'GaragePanel']) {
+      const object = model.getObjectByName(name)
+      if (object) pivot.attach(object)
+    }
+    const paving: THREE.Object3D[] = []
+    model.traverse(object => {
+      if (object.name === 'Driveway' || object.name.startsWith('Drive paving')) paving.push(object)
+    })
+    for (const object of paving) pivot.attach(object)
+    pivot.rotation.y = -Math.PI / 2
+    pivot.position.z = -11.7
+  }
+
   apply(state: State) {
     this.state = state
     const sunlightView = state.layer === 'sunlight'
@@ -636,7 +663,7 @@ export class HouseScene {
     const rainy = state.weather === 'rain'
     this.sun.position.set(-Math.sin(day.azimuth) * reach, Math.sin(day.elevation) * 25 + .3, Math.cos(day.azimuth) * reach)
     const daylight = day.factor > 0 ? 1 : 0
-    this.sun.intensity = (sunlightView ? daylight * (.3 + 5.2 * day.factor) : .2 + 2.9 * day.factor) * weather[state.weather].factor
+    this.sun.intensity = (sunlightView ? daylight * (.4 + 4.2 * day.factor) : .2 + 2.9 * day.factor) * weather[state.weather].factor
     this.sun.color.set(rainy ? '#bbcde3' : day.factor > .68 ? '#fff0da' : '#ffcf99')
     const palette = skyPalettes[state.weather]
     const exposure = .62 + .38 * day.factor
@@ -647,8 +674,14 @@ export class HouseScene {
     const environment = rainy || state.weather === 'overcast' ? this.overcastEnvironment : this.sunnyEnvironment
     if (environment) this.world.environment = environment
     this.fill.color.set(rainy ? '#d1dfee' : '#f2f5ef')
-    this.fill.intensity = sunlightView ? .12 + .22 * day.factor : rainy ? .94 : .93 + .53 * day.factor
-    this.world.environmentIntensity = sunlightView ? .02 + .04 * day.factor : .16 + .16 * day.factor
+    const skyBake = sunlightView ? daylightBake[state.sunSeason] : 1
+    this.fill.intensity = sunlightView
+      ? (daylight ? (.85 + .25 * day.factor) * skyBake : .28)
+      : rainy ? .94 : .93 + .53 * day.factor
+    this.world.environmentIntensity = sunlightView
+      ? (daylight ? (.30 + .15 * day.factor) * skyBake : .05)
+      : .16 + .16 * day.factor
+    this.renderer.toneMappingExposure = sunlightView ? 1.22 + .10 * day.factor : 1.08
     if (this.shadowShell) this.shadowShell.visible = state.layer === 'sunlight'
     for (const name of ['Roof', 'GarageRoof']) {
       const target = this.deck.get(name)
@@ -656,7 +689,7 @@ export class HouseScene {
     }
     for (const name of ['SouthFacade', 'EastFacade', 'NorthFacade', 'WestFacade']) {
       const target = this.deck.get(name)
-      if (target) target.visible = !state.cutaway
+      if (target) target.visible = state.layer === 'airflow' || !state.cutaway
     }
     this.hooks.syncSecurity()
     this.wallConsole.draw(state)
@@ -700,6 +733,7 @@ export class HouseScene {
     }
     this.probe.hidden = true
     this.analysis.apply(state,this.view === 'plan',this.renderer.getPixelRatio())
+    this.airflow.update(state)
     for (const room of rooms) this.updateTag(room)
   }
 
@@ -707,9 +741,9 @@ export class HouseScene {
     const tag = this.tags.get(room.id)!
     const {layer} = this.state
     const o = this.analysis.options
-    tag.classList.toggle('reading',layer !== 'none' && layer !== 'sunlight')
+    tag.classList.toggle('reading',layer !== 'none' && layer !== 'sunlight' && layer !== 'airflow')
     tag.classList.toggle('focused',room.id===o.focus && layer!=='none')
-    if (layer==='none' || layer==='sunlight') {
+    if (layer==='none' || layer==='sunlight' || layer==='airflow') {
       tag.textContent = room.name
       tag.removeAttribute('data-comfort')
       tag.removeAttribute('title')
@@ -1083,7 +1117,7 @@ export class HouseScene {
   private inspectFloor(event: PointerEvent) {
     const layer = this.state.layer
     this.probe.hidden = true
-    if (layer==='none' || layer==='sunlight' || this.view!=='plan' || this.tween || event.pointerType!=='mouse') return
+    if (layer==='none' || layer==='sunlight' || layer==='airflow' || this.view!=='plan' || this.tween || event.pointerType!=='mouse') return
     const {offsetX:x,offsetY:y} = event
     const w = this.host.clientWidth, h = this.host.clientHeight
     this.ray.setFromCamera(new THREE.Vector2(x/w*2-1,1-y/h*2),this.activeCamera)
@@ -1168,7 +1202,9 @@ export class HouseScene {
   private render(now: number) {
     const delta = THREE.MathUtils.clamp((now - this.last) / 1000, 0, this.life?.active?.25:.05)
     this.last = now
-    this.doors?.(this.life?.active ? this.life.p : undefined)
+    const airflowDoorOrder = Object.keys(airflowDoors).slice(0, 9) as (keyof typeof airflowDoors)[]
+    this.doors?.(this.life?.active ? this.life.p : undefined,
+      this.state.layer === 'airflow' ? airflowDoorOrder.map(id => this.state.airflow.doors[id]) : undefined)
     if(this.life?.active){
       const {alert,alarmAt} = this.state
       if(delta>0)this.life.tick(delta)
@@ -1203,25 +1239,30 @@ export class HouseScene {
       this.alarmLight.intensity = (incident === 'assistance' ? .35 : 1) * (4 + 22 * pulse)
       for (const lamp of this.alarmMaterials) lamp.emissiveIntensity = .35 + pulse*3
     }
-    const closing = this.state.garageClosed
+    const closing = this.state.layer === 'airflow' ? !this.state.airflow.doors.garage : this.state.garageClosed
     this.garageClose = THREE.MathUtils.lerp(this.garageClose, closing ? 1 : 0, this.state.paused ? (this.life?.active?0:1) : 1 - Math.exp(-step * 4))
     const door = this.deck.get('GarageDoor')
     if (door) door.rotation.x = -this.garageClose * Math.PI / 2
-    const livingOpening = windowState(this.state, 'living')
+    const entry = this.model?.getObjectByName('EntryPivot')
+    if (entry) entry.rotation.y = this.state.layer === 'airflow' && this.state.airflow.doors.entry ? -1.05 : 0
+    const airflowWindows = this.state.layer === 'airflow'
+    const windowOpen = (id: WindowId) => airflowWindows ? this.state.airflow.windows[id] : windowState(this.state, id)
+    const livingOpening = windowOpen('living')
     this.windowOpenAmount = THREE.MathUtils.lerp(this.windowOpenAmount, livingOpening ? 1 : 0, this.state.paused ? 1 : 1 - Math.exp(-step * 7))
     if (this.windowSash) this.windowSash.rotation.y = -this.windowOpenAmount * 1.28
-    const kitchenOpening = windowState(this.state, 'kitchen')
+    const kitchenOpening = windowOpen('kitchen')
     this.kitchenWindowAmount = THREE.MathUtils.lerp(this.kitchenWindowAmount, kitchenOpening ? 1 : 0, this.state.paused ? 1 : 1 - Math.exp(-step * 7))
     if (this.kitchenSash) this.kitchenSash.rotation.y = -this.kitchenWindowAmount * 1.28
     for (const [id, opening] of this.extraWindows) {
       const current = this.extraWindowAmounts.get(id) ?? 0
-      const target = windowState(this.state, id) ? 1 : 0
+      const target = windowOpen(id) ? 1 : 0
       const next = THREE.MathUtils.lerp(current, target, this.state.paused ? 1 : 1 - Math.exp(-step * 7))
       this.extraWindowAmounts.set(id, next)
       opening.object.rotation[opening.axis] = next * opening.angle
     }
     this.updateWater(step)
     for (const flow of this.flows) flow.update(seconds)
+    this.airflow.tick(seconds)
     this.camera.updateMatrixWorld()
     this.activeCamera = this.camera
     this.skyDome.follow(this.camera)

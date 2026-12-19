@@ -21,7 +21,7 @@ export function space(p:Point){
     const [a,b,c,d]=r.bounds
     if(p.x>=a&&p.x<=c&&p.z>=b&&p.z<=d)return r.id
   }
-  if(p.x>7.60&&p.x<11.80&&p.z<3.89&&p.z> -2.19)return 'garage'
+  if(p.x>6.67&&p.x<12.72&&p.z>-13.80&&p.z<-9.60)return 'garage'
   if(p.x< -2.28&&p.x> -8.58&&p.z> -13.28&&p.z< -10.12)return 'pool'
   return 'yard'
 }

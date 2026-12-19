@@ -1,4 +1,4 @@
-import { acIds, alerts, assistancePoints, home, incidents, initialState, layers, modes, presets, rooms, sensorRooms, smartRooms, sunSeasons, weather, windowIds, type State } from '../simulation.ts'
+import { acIds, airflowDoors, airflowMechanical, alerts, assistancePoints, home, incidents, initialState, layers, modes, presets, rooms, sensorRooms, smartRooms, sunSeasons, weather, windowIds, type State } from '../simulation.ts'
 import { history, outfitNames, type History, type Player, type Sample } from './model.ts'
 import { labels, poolExit, sites } from './interaction.ts'
 import { persistent } from './behavior.ts'
@@ -64,6 +64,10 @@ function validHouse(s:State){
     key(smartRooms,id)&&record(l)&&range(l.brightness,0,100)&&range(l.kelvin,1,10000)&&range(l.curtain,0,100))))return false
   if(climate!==undefined&&(!record(climate)||!entries(climate).every(([id,d])=> // 温湿度及颗粒物偏移可以为负。
     roomIds.includes(id)&&Array.isArray(d)&&d.length===3&&[...d].every(finite))))return false
+  if(!record(s.airflow)||!record(s.airflow.windows)||!record(s.airflow.doors)||!record(s.airflow.mechanical))return false
+  if(!entries(s.airflow.windows).every(([id,v])=>windowIds.includes(id as typeof windowIds[number])&&flag(v)))return false
+  if(!entries(s.airflow.doors).every(([id,v])=>key(airflowDoors,id)&&flag(v)))return false
+  if(!entries(s.airflow.mechanical).every(([id,v])=>key(airflowMechanical,id)&&flag(v)))return false
   return key(modes,s.mode)&&key(layers,s.layer)&&key(sunSeasons,s.sunSeason)&&key(weather,s.weather)&&key(incidents,s.incident)
     &&(s.alarmAt===undefined||range(s.alarmAt,0,8640000000000000))
     &&key(alerts,s.alert)&&key(smartRooms,s.smartRoom)&&(s.preset===null||key(presets,s.preset))
@@ -95,6 +99,7 @@ function fillHouse(h:State){
   if(!record(h.windows))h.windows={...defaults.windows, living:!!h.windowOpen, kitchen:!!h.kitchenWindowOpen}
   if(!Object.hasOwn(h,'outdoorTemp'))h.outdoorTemp=defaults.outdoorTemp
   if(!Object.hasOwn(h,'sunSeason'))h.sunSeason=defaults.sunSeason
+  if(!record(h.airflow))h.airflow=defaults.airflow
   if(!record(h.ac))h.ac={...defaults.ac}
   else for(const id of acIds)if(!Object.hasOwn(h.ac,id))h.ac[id]='off'
   if(!Object.hasOwn(h,'assistPoint'))h.assistPoint=defaults.assistPoint

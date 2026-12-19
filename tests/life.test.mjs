@@ -53,7 +53,7 @@ test('开放车库和入户门时所有准备点可达，平滑路径逐段不�
   }
   ok(hit(.37,-4.5));ok(hit(2.05,2.1));ok(hit(-3.25,4.0))
   ok(!hit(.8,2.0));ok(blocked([entryLeaf(0)],1.2,-6.04,false,radius))
-  ok(blocked([],9.5,3.75,true,radius));ok(!blocked([],9.5,3.75,false,radius))
+  ok(blocked([],6.8,-11.5,true,radius));ok(!blocked([],6.8,-11.5,false,radius))
   eq(route(spawn,{x:.37,z:-4.5},hit),null)
 })
 test('墙后目标被剔除、超距无交互、碰撞后停止迈步',()=>{

@@ -394,9 +394,9 @@
       "room": null,
       "node": "GarageSensor",
       "position": [
-        11.16,
+        6.7,
         2.22,
-        3.862
+        -10.24
       ],
       "kind": "安全传感器"
     },

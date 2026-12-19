@@ -3,7 +3,7 @@ import house from './house.json' with { type: 'json' }
 import { acIds, acMode, rooms, windowIds, windowState, type Layer, type State } from './simulation.ts'
 import { temperatureIdentity, temperatureVariants, type TemperatureVariant } from './thermalAssumptions.ts'
 
-export type Metric = Exclude<Layer, 'none' | 'sunlight'>
+export type Metric = Exclude<Layer, 'none' | 'sunlight' | 'airflow'>
 export type Room = typeof house.rooms[number]
 export const family = { senior: '老人', adult: '成人', child: '儿童' }
 export type Member = keyof typeof family

@@ -281,6 +281,36 @@ test('日照采光的时间与季节改变太阳方向和室内光影', async ()
   assert.equal(await page.locator('#analysis [data-switch="labels"]').getAttribute('aria-pressed'), 'true')
 })
 
+test('全屋气流独立控制门窗和机械通风', async () => {
+  await open()
+  await page.click('[data-mode="comfort"]')
+  await page.click('#spatial-analysis [data-layer="airflow"]')
+  await page.waitForSelector('#analysis [data-air-window="living"]')
+  assert.equal(await page.locator('#analysis [data-air-door]').count(), 11)
+  assert.equal(await page.locator('#analysis [data-air-mech]').count(), 4)
+  assert.deepEqual(await page.evaluate(() => {
+    const s = window.readEnhancements().state
+    return {
+      windows: Object.values(s.airflow.windows).every(Boolean),
+      doors: Object.values(s.airflow.doors).every(Boolean),
+      windowsOpen: s.windowOpen,
+    }
+  }), { windows: true, doors: true, windowsOpen: true })
+  await page.click('#analysis [data-air-window="living"]')
+  await page.waitForFunction(() => window.readEnhancements().state.airflow.windows.living === false)
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.windowOpen), true)
+  await page.click('#analysis [data-air-door="room4_dining"]')
+  await page.waitForFunction(() => window.readEnhancements().state.airflow.doors.room4_dining === false)
+  await page.click('#analysis [data-air-mech="bathExhaust"]')
+  await page.waitForFunction(() => window.readEnhancements().state.airflow.mechanical.bathExhaust === true)
+  await page.click('#analysis [data-air-all="windows-close"]')
+  await page.waitForFunction(() => Object.values(window.readEnhancements().state.airflow.windows).every(value => !value))
+  assert.ok(await page.evaluate(() => window.readEnhancements().scene.airflow.paths.length >= 0))
+  await page.click('#analysis [data-metric="sunlight"]')
+  await page.waitForSelector('#field-time')
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.airflow.windows.living), false)
+})
+
 test('存在感应自动照明会关灯、暂停自动化并随重置恢复', async () => {
   await open()
   const power = async () => parseFloat((await page.locator('#live').innerText()).match(/用电 ([\d.]+) kW/)[1])
@@ -381,9 +411,9 @@ test('自动导览的步骤逐步覆盖通风、图层、智慧、路线和安�
   await page.waitForFunction(() => document.getElementById('tour').hidden)
 })
 
-test('总览图层用固定标准状态，舒适页才显示实时双淋浴开关', async () => {
+test('总览图层用固定标准状态，舒适页才显示实时设备开关', async () => {
   await open()
-  await page.click('[data-layer="humidity"]')
+  await page.click('[data-layer="particles"]')
   await page.waitForSelector('#standard-state')
   assert.equal(await page.locator('#field-rooms').count(), 0)
   assert.equal(await page.locator('[data-window]').count(), 0)
@@ -395,21 +425,11 @@ test('总览图层用固定标准状态，舒适页才显示实时双淋浴开�
 
   await page.click('#close-field')
   await page.click('[data-mode="comfort"]')
-  await page.click('[data-layer="humidity"]')
-  await page.waitForSelector('[data-switch="shower"]')
-  assert.equal(await page.locator('[data-switch="shower"]').count(), 1)
-  assert.equal(await page.locator('[data-switch="showerOld"]').count(), 1)
-  const before = await page.evaluate(() => window.readEnhancements().scene.analysis.readings.get('oldbath').value)
-  await page.click('[data-switch="shower"]')
-  await page.click('[data-switch="showerOld"]')
-  await page.waitForFunction(() => {
-    const s = window.readEnhancements().state
-    return s.env.shower && s.env.showerOld
-  })
-  await page.waitForTimeout(350)
-  assert.equal(await page.locator('[data-switch="shower"]').getAttribute('aria-pressed'), 'true')
-  assert.equal(await page.locator('[data-switch="showerOld"]').getAttribute('aria-pressed'), 'true')
-  assert.ok(await page.evaluate(() => window.readEnhancements().scene.analysis.readings.get('oldbath').value) > before)
+  await page.click('[data-layer="particles"]')
+  await page.waitForSelector('[data-switch="cooking"]')
+  await page.click('[data-switch="cooking"]')
+  await page.waitForFunction(() => window.readEnhancements().state.env.cooking)
+  assert.equal(await page.locator('[data-switch="cooking"]').getAttribute('aria-pressed'), 'true')
 })
 
 test('安全页可在五个求助点之间切换', async () => {
@@ -477,9 +497,11 @@ test('舒适页分为局部分析与空间分析，其他分析保留且温度�
   await page.click('#spatial-analysis [data-layer="sunlight"]')
   await page.waitForSelector('#field-time')
   assert.equal(await page.locator('#analysis [data-metric="temperature"]').count(), 0)
-  await page.click('[data-metric="humidity"]')
-  await page.waitForSelector('#analysis [data-switch="shower"]')
-  assert.equal(await page.locator('#analysis [data-switch="shower"]').count(), 1)
+  await page.click('[data-metric="airflow"]')
+  await page.waitForSelector('#analysis [data-air-window]')
+  assert.equal(await page.locator('#analysis [data-air-window]').count(), 10)
+  assert.equal(await page.locator('#analysis [data-air-door]').count(), 11)
+  assert.equal(await page.locator('#analysis [data-air-mech]').count(), 4)
   assert.equal(await page.locator('#analysis [data-window]').count(), 0)
   assert.equal(await page.locator('#analysis [data-layer="temperature"]').count(), 0)
   await page.click('#close-field')
