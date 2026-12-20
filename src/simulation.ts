@@ -92,8 +92,28 @@ export const roomWindows = {
 } satisfies Record<string, { label: string; room: string }>
 export type WindowId = keyof typeof roomWindows
 export const windowIds = Object.keys(roomWindows) as WindowId[]
+export type ElderWindowId = 'room4' | 'room1'
+export type WindowMode = 'closed' | 'tilt' | 'turn'
+
+export function elderWindowMode(s: State, id: ElderWindowId): WindowMode {
+  const mode = s.windowModes?.[id]
+  if (mode) return mode
+  return s.windows?.[id] ? 'tilt' : 'closed'
+}
+
+export function setElderWindowMode(s: State, id: ElderWindowId, mode: WindowMode) {
+  s.windowModes ??= { room4: 'tilt', room1: 'tilt' }
+  s.windowModes[id] = mode
+  s.windows ??= Object.fromEntries(windowIds.map(window => [window, false])) as Record<WindowId, boolean>
+  s.windows[id] = mode !== 'closed'
+  return mode
+}
 
 export function windowState(s: State, id: WindowId) {
+  if (id === 'room4' || id === 'room1') {
+    const mode = s.windowModes?.[id]
+    if (mode) return mode !== 'closed'
+  }
   if (id === 'living') return Boolean(s.windowOpen || s.windows?.[id])
   if (id === 'kitchen') return Boolean(s.kitchenWindowOpen || s.windows?.[id])
   return Boolean(s.windows?.[id])
@@ -102,6 +122,10 @@ export function windowState(s: State, id: WindowId) {
 export function setWindowState(s: State, id: WindowId, open = !windowState(s, id)) {
   s.windows ??= Object.fromEntries(windowIds.map(window => [window, false])) as Record<WindowId, boolean>
   s.windows[id] = open
+  if (id === 'room4' || id === 'room1') {
+    s.windowModes ??= { room4: 'tilt', room1: 'tilt' }
+    s.windowModes[id] = open ? 'tilt' : 'closed'
+  }
   if (id === 'living') s.windowOpen = open
   if (id === 'kitchen') s.kitchenWindowOpen = open
   return open
@@ -204,6 +228,7 @@ export function standardSource(s: State): State {
   return {
     ...s, time: std.time, windowOpen: std.livingWindow, kitchenWindowOpen: std.kitchenWindow,
     windows: { ...std.windows },
+    windowModes: { room4: std.windows.room4 ? 'tilt' : 'closed', room1: std.windows.room1 ? 'tilt' : 'closed' },
     ac: acOff(),
     env: { ...s.env, cooling: false, cooking: false, shower: false, showerOld: false,
       vent: false, hood: false, purifier: false },
@@ -315,6 +340,7 @@ export interface State {
   windowOpen: boolean
   kitchenWindowOpen: boolean
   windows: Record<WindowId, boolean>
+  windowModes?: Partial<Record<ElderWindowId, WindowMode>>
   outdoorTemp: number
   ac: Record<AcId, AcMode>
   env: Record<EnvironmentDevice, boolean>
@@ -330,6 +356,7 @@ export function initialState(mode: Mode = 'overview'): State {
     windowOpen: true, kitchenWindowOpen: true,
     windows: { living: true, kitchen: true, primary: true, study: true, room4: true, room1: true,
       room2: true, room3: true, room7: true, bath: true },
+    windowModes: { room4: 'tilt', room1: 'tilt' },
     outdoorTemp: 24,
     ac: acOff(),
     env: { cooling: false, cooking: false, shower: false, showerOld: false, vent: false, hood: false, purifier: false },
@@ -361,6 +388,7 @@ export function acDefaultMode(id: AcId, band: TemperatureBand): AcMode {
 export function applyTemperatureBand(s: State, band: TemperatureBand) {
   const open = band === 'comfortable' ? windowIds : band === 'hot' ? hotBandWindows : []
   s.windows = Object.fromEntries(windowIds.map(id => [id, open.includes(id)])) as Record<WindowId, boolean>
+  s.windowModes = { room4: s.windows.room4 ? 'tilt' : 'closed', room1: s.windows.room1 ? 'tilt' : 'closed' }
   s.windowOpen = s.windows.living
   s.kitchenWindowOpen = s.windows.kitchen
   for (const id of acIds) setAcMode(s, id, acDefaultMode(id, band))

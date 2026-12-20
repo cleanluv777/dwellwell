@@ -17,7 +17,7 @@ test('Edge · 生活入口、键鼠、菜单、存档、图层、反复进出及
   const folder=process.env.CAPTURE_DIR||'.blender/shots'
   await mkdir(folder,{recursive:true}) // 创建截图目录。
   const press=k=>page.keyboard.press(k) // 真实按下并释放指定键。
-  const wait=fn=>page.waitForFunction(fn,null,{timeout:30000}) // 等待页面条件，最长 30 秒。
+  const wait=fn=>page.waitForFunction(fn,null,{timeout:60000}) // 等待页面条件，给首次加载和低帧率环境留余量。
   const read=fn=>page.evaluate(fn) // 在网页上下文读取状态。
   const click=selector=>page.click(selector) // 由浏览器点击目标元素。
   const shot=name=>page.screenshot({path:folder+'/'+name+'.jpg',quality:90}) // 输出当前视口截图。

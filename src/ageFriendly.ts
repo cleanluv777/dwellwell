@@ -89,18 +89,6 @@ export class AgeFriendlyScene {
       line.renderOrder = 32
       this.windowGroup.add(line)
       this.windowLines[id] = line
-      // A small metal stay marks the 100 mm opening limiter.
-      const limiter = new THREE.Group()
-      limiter.name = 'WindowSafetyLimiter-' + id
-      const metal = new THREE.MeshStandardMaterial({ color: '#b9bdb7', metalness: .55, roughness: .35 })
-      const box = new THREE.Mesh(new THREE.BoxGeometry(.055, .18, .055), metal)
-      box.position.set(-4.43, 2.17, z + (z < 0 ? .055 : -.055))
-      limiter.add(box)
-      const cable = new THREE.Mesh(new THREE.BoxGeometry(.30, .012, .012), metal)
-      cable.position.set(-4.58, 2.25, z + (z < 0 ? .055 : -.055))
-      cable.rotation.y = .12
-      limiter.add(cable)
-      this.windowGroup.add(limiter)
     }
     addWindow('window1', -5.93)
     addWindow('window2', 5.93)

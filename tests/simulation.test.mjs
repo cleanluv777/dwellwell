@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   acIds, acMode, acUnits, activeAlert, alarmAction, applyPreset, assistance, energy, home, incidents, initialState, presets,
   environmentPower, hotBandWindows, lightingAt, power, runoff, sensorLightingAt, setAcMode, setOutdoorTemperature, setRoomMode, settleSleepTimers,
-  solarPosition, standardSource, standardStates, sunlight, weather, waterLevel,
+  setWindowState, windowState, setElderWindowMode, elderWindowMode, solarPosition, standardSource, standardStates, sunlight, weather, waterLevel,
 } from '../src/simulation.ts'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' ≠ ' + b)
@@ -256,6 +256,22 @@ test('安全求助可切换五个房间与视点', () => {
     assert.equal(event.view, point)
     assert.equal(event.position.length, 3)
   }
+})
+
+test('两间老人房窗的内开、内倒、关闭三态都只按开窗参与环境', () => {
+  const s = initialState()
+  assert.deepEqual(s.windowModes, { room4: 'tilt', room1: 'tilt' })
+  assert.equal(windowState(s, 'room4'), true)
+  setElderWindowMode(s, 'room4', 'turn')
+  assert.equal(elderWindowMode(s, 'room4'), 'turn')
+  assert.equal(windowState(s, 'room4'), true)
+  setElderWindowMode(s, 'room1', 'closed')
+  assert.equal(elderWindowMode(s, 'room1'), 'closed')
+  assert.equal(windowState(s, 'room1'), false)
+  setWindowState(s, 'room4', false)
+  assert.equal(elderWindowMode(s, 'room4'), 'closed')
+  setWindowState(s, 'room1', true)
+  assert.equal(elderWindowMode(s, 'room1'), 'tilt')
 })
 
 test('广州太阳位置随季节改变高度角和方位角', () => {

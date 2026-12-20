@@ -97,6 +97,7 @@ function fillHouse(h:State){
   if(!Object.hasOwn(h,'windowOpen'))h.windowOpen=defaults.windowOpen
   if(!Object.hasOwn(h,'kitchenWindowOpen'))h.kitchenWindowOpen=defaults.kitchenWindowOpen
   if(!record(h.windows))h.windows={...defaults.windows, living:!!h.windowOpen, kitchen:!!h.kitchenWindowOpen}
+  if(!record(h.windowModes))h.windowModes={room4:h.windows.room4?'tilt':'closed', room1:h.windows.room1?'tilt':'closed'}
   if(!Object.hasOwn(h,'outdoorTemp'))h.outdoorTemp=defaults.outdoorTemp
   if(!Object.hasOwn(h,'sunSeason'))h.sunSeason=defaults.sunSeason
   if(!record(h.airflow))h.airflow=defaults.airflow

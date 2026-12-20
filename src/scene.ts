@@ -16,6 +16,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { LayerScene } from './layerScene'
 import { AirflowScene } from './airflowScene'
 import { AgeFriendlyScene } from './ageFriendly'
+import { ElderWindow } from './elderWindow'
+import { inspectables, readableName, registerGeneric } from './inspection'
 import { installCompat } from './compat'
 import { type Room } from './layerData'
 import { WallConsole, PoolWatch } from './securityScene'
@@ -24,7 +26,7 @@ import { CinemaScreen, Rain, Smoke, waterNormals } from './effects'
 import { SkyDome, skyPalettes } from './sky'
 import { applyGroundTexture, applyModelTextures, groundGeometry, loadSurfaceTextures, type SurfaceLibrary } from './materials'
 import { daylightBake } from './daylightBake'
-import { airflowDoors, callPoints, currentIncident, devices, home, initialState, lightingAt, solarPosition, sensorLightingAt, sensorRooms, waterLevel, layers, energy, activeAlert, rooms, smartRooms, windowState, type SensorRoom, type WindowId,
+import { airflowDoors, callPoints, currentIncident, devices, elderWindowMode, home, initialState, lightingAt, solarPosition, sensorLightingAt, sensorRooms, waterLevel, layers, energy, activeAlert, rooms, smartRooms, windowState, type ElderWindowId, type SensorRoom, type WindowId,
   sunlight, tankCapacity, weather, type SmartRoom, type State, type Weather } from './simulation'
 
 type Point = [number, number, number]
@@ -236,6 +238,7 @@ export class HouseScene {
   readonly analysis = new LayerScene()
   private readonly airflow = new AirflowScene()
   private ageFriendly?: AgeFriendlyScene
+  private readonly elderWindows = new Map<ElderWindowId, ElderWindow>()
   private ageKind: string | null = null
   private readonly orthographic = new THREE.OrthographicCamera(-1,1,1,-1,.05,110)
   private activeCamera: THREE.Camera = this.camera
@@ -253,6 +256,7 @@ export class HouseScene {
   private readonly tags = new Map<string, HTMLElement>()
   private readonly deck = new Map<string, THREE.Object3D>()
   private readonly selectable = new Map<THREE.Object3D, string>()
+  private readonly inspectRoots = new Map<string, THREE.Object3D>()
   private readonly materialDefaults = new Map<Standard, { color: THREE.Color; glow: THREE.Color; gain: number }>()
   private readonly pvFlow = new Flow([[2.05,5.31,1.35],[2.05,5.31,3.0],[3.0,1.42,-5.4],
     [3.78,1.42,-4.2],[1.55,1.42,-4.55]], 0x28c890)
@@ -515,6 +519,7 @@ export class HouseScene {
       pmrem.dispose()
     }
     this.buildWindowSashes()
+    this.registerInspectables()
     this.life=new Life({
       house:this.model,world:this.world,camera:this.camera,keys:this.keys,boxes:blockers,
       security:this.hooks.openSecurity,
@@ -588,8 +593,11 @@ export class HouseScene {
     this.registerExistingWindow('bath', 'BathWindowAwning002')
     this.registerExistingWindow('room3', 'BathWindowAwning003')
     this.registerExistingWindow('room2', 'BathWindowAwning004')
-    this.registerExistingWindow('room4', 'Tilt-turn_sash')
-    this.registerExistingWindow('room1', 'Tilt-turn_sash001')
+    for (const [id, tag] of [['room4', 'Room4'], ['room1', 'Room1']] as const) {
+      const group = this.model!.getObjectByName(tag + 'ElderWindow') as THREE.Group | undefined
+      if (!group) throw new Error('模型缺少老人房窗 ' + tag)
+      this.elderWindows.set(id, new ElderWindow(group, tag))
+    }
   }
 
   private registerExtraWindow(id: WindowId, object: THREE.Object3D, angle: number) {
@@ -603,6 +611,72 @@ export class HouseScene {
     const sign = Math.sign(object.rotation[axis] || object.rotation.x || object.rotation.y) || 1
     this.extraWindows.set(id, { object, axis, angle: sign * .5 })
     object.rotation[axis] = 0
+  }
+
+  private registerInspectables() {
+    const add = (object: THREE.Object3D, id: string) => {
+      this.selectable.set(object, id)
+      if (!this.inspectRoots.has(id)) this.inspectRoots.set(id, object)
+    }
+    for (const item of inspectables()) {
+      for (const name of item.nodes ?? []) {
+        const node = this.model!.getObjectByName(name)
+        if (node) add(node, item.id)
+      }
+    }
+    // WallConsole is the living-room panel; getObjectByName can return the
+    // legacy node with the same name, so bind the runtime object explicitly.
+    add(this.wallConsole, 'security')
+    this.inspectRoots.set('security', this.wallConsole)
+
+    const explicit = new Set(this.selectable.keys())
+    const explicitAncestor = (object: THREE.Object3D) => {
+      for (let cursor: THREE.Object3D | null = object; cursor; cursor = cursor.parent) {
+        if (explicit.has(cursor)) return true
+      }
+      return false
+    }
+    const room = (object: THREE.Object3D) => {
+      const bounds = new THREE.Box3().setFromObject(object)
+      const center = bounds.getCenter(new THREE.Vector3())
+      return rooms.find(item => center.x >= item.bounds[0] && center.x <= item.bounds[2]
+        && center.z >= item.bounds[1] && center.z <= item.bounds[3])
+    }
+    const register = (top: THREE.Object3D, isGarden: boolean) => {
+      top.traverse(object => {
+        if (object === top || !object.name || (object as THREE.Mesh).isMesh) return
+        if (/Room6Curtain/i.test(object.name)) return
+        if (explicitAncestor(object)) return
+        if (object.userData.ignoreInspection) return
+        const id = 'decor:' + object.uuid
+        if (this.selectable.has(object)) return
+        const found = room(object)
+        const isSwitch = /LightSwitch/i.test(object.name)
+        const name = isSwitch && found ? found.name + '灯光开关' : readableName(object.name)
+        const kind = isSwitch ? '墙面开关'
+          : /Light|Lamp|Diffuser/i.test(object.name) ? '灯具'
+            : /Curtain/i.test(object.name) ? '窗帘'
+              : isGarden ? '室外物件' : '家具 / 装饰'
+        this.selectable.set(object, id)
+        this.inspectRoots.set(id, object)
+        registerGeneric({ id, name, kind, room: found?.id })
+      })
+    }
+    const interior = this.model!.getObjectByName('Interior')
+    const garden = this.model!.getObjectByName('Garden')
+    if (interior) register(interior, false)
+    if (garden) register(garden, true)
+    const cabinet = this.model!.getObjectByName('LivingCabinetWall')
+    if (cabinet) {
+      this.selectable.set(cabinet, 'decor:cabinet-wall')
+      this.inspectRoots.set('decor:cabinet-wall', cabinet)
+      registerGeneric({
+        id: 'decor:cabinet-wall',
+        name: '客厅白色电视柜墙',
+        kind: '家具',
+        room: 'living',
+      })
+    }
   }
 
   private sashes(bounds: THREE.Box3, panes: number, openIndex: number,
@@ -843,7 +917,7 @@ export class HouseScene {
     }
     this.paintAgeGlow()
     const device = devices.find(d => d.id === state.selected)
-    const selected = device && this.deck.get(device.node)
+    const selected = this.inspectRoots.get(state.selected ?? '')
     if(!this.life?.active)this.setOutline(selected && this.visible(selected) ? selected : undefined)
     this.edgeMaterial.color.set(running && device?.id === event.sensor ? '#ffad7e' : '#91ffdc')
     if (state.selected) this.highlight(state.selected, '#a4edb2', .42)
@@ -903,7 +977,7 @@ export class HouseScene {
       this.ageFriendly?.showWindow(kind)
       const label = kind === 'window1' ? '老人房1北窗' : '老人房2南窗'
       this.go(kind === 'window1' ? 'room4Window' : 'room1Window')
-      return '已高亮' + label + ' · 窗台高度 0.90 m · 内开内倒 · 安全限位 100 mm'
+      return '已高亮' + label + ' · 窗台高度 0.90 m · 内开内倒 · 把手 1.10 m · 内倒约 7°'
     }
     if (kind === 'routes' || kind === 'walker') {
       this.ageKind = null
@@ -1030,14 +1104,14 @@ export class HouseScene {
 
   focusDevice() {
     const device = devices.find(d => d.id === this.state.selected)
-    if (!device || !this.outlined) return false
+    if (!this.outlined) return false
     const target = this.bounds.setFromObject(this.outlined).getCenter(new THREE.Vector3())
-    const point = callPoints.get(device.id)
+    const point = device && callPoints.get(device.id)
     if (point && point !== 'room4') {
       this.go(point)
       return true
     }
-    if (device.id === 'call') target.add(new THREE.Vector3(.39, .12, 0))
+    if (device?.id === 'call') target.add(new THREE.Vector3(.39, .12, 0))
     // Approach wall-mounted devices from the interior and roof panels from above.
     const offsets: Record<string, Point> = {
       call: [.19, .22, -1.54], alarm: [1.6, .3, .9], smoke: [-1.6, 1.25, .75],
@@ -1053,7 +1127,7 @@ export class HouseScene {
     this.camera.updateProjectionMatrix()
     this.controls.maxPolarAngle = Math.PI * .65
     this.tween = { start: performance.now(), from: this.camera.position.clone(), fromTarget: this.controls.target.clone(),
-      target, camera: target.clone().add(toVector(offsets[device.id] ?? [1, 1, 2])) }
+      target, camera: target.clone().add(toVector(offsets[device?.id ?? ''] ?? [1, 1, 2])) }
     return true
   }
 
@@ -1332,29 +1406,32 @@ export class HouseScene {
       1 - (event.clientY - rect.top) / rect.height * 2,
     )
     this.ray.setFromCamera(ndc, this.activeCamera) // 从归一化坐标和当前渲染相机生成拾取射线。
+    const roots = [...this.selectable.keys()].filter(root => this.visible(root))
+    const hit = this.ray.intersectObjects(roots)[0]
+    let blocked = false
+    if (hit && this.model) {
+      const foreground = this.ray.intersectObject(this.model).find(intersection =>
+        this.visible(intersection.object) && !this.transparent(intersection.object))
+      blocked = Boolean(foreground && foreground.distance < hit.distance - .055)
+    }
+    if (hit && !blocked) {
+      let node: THREE.Object3D | null = hit.object
+      while (node) {
+        const id = this.selectable.get(node)
+        if (id) {
+          this.hooks.pick(id)
+          return
+        }
+        node = node.parent
+      }
+    }
     if (this.state.layer !== 'none') {
       const point = this.ray.ray.intersectPlane(this.floor,this.labelClip)
       const room = point && rooms.find(({bounds:[a,b,c,d]})=>point.x>=a && point.x<=c && point.z>=b && point.z<=d)
       this.hooks.zone(room?.id ?? '')
       return
     }
-    const roots = [...this.selectable.keys()].filter(root => this.visible(root))
-    const hit = this.ray.intersectObjects(roots)[0]
-    if (!hit) return this.hooks.pick(null)
-    if (this.model) {
-      const foreground = this.ray.intersectObject(this.model).find(intersection =>
-        this.visible(intersection.object) && !this.transparent(intersection.object))
-      if (foreground && foreground.distance < hit.distance - .055) return
-    }
-    let node: THREE.Object3D | null = hit.object
-    while (node) {
-      const id = this.selectable.get(node)
-      if (id) {
-        this.hooks.pick(id)
-        break
-      }
-      node = node.parent
-    }
+    if (!hit && this.state.layer === 'none') this.hooks.pick(null)
   }
 
   private transparent(object: THREE.Object3D) {
@@ -1391,7 +1468,10 @@ export class HouseScene {
   private render(now: number) {
     const delta = THREE.MathUtils.clamp((now - this.last) / 1000, 0, this.life?.active?.25:.05)
     this.last = now
-    const airflowDoorOrder = Object.keys(airflowDoors).slice(0, 9) as (keyof typeof airflowDoors)[]
+    // The six hinged/pocket leaves are exported in room order; child-bath and
+    // primary-bath are the fifth and sixth leaves respectively.
+    const airflowDoorOrder = ['room4_dining', 'room1_living', 'study_dining', 'primary_dining',
+      'child_bath', 'primary_bath', 'oldbath_dining', 'room4_bath', 'room1_bath'] as (keyof typeof airflowDoors)[]
     this.doors?.(this.life?.active ? this.life.p : undefined,
       this.state.layer === 'airflow' ? airflowDoorOrder.map(id => this.state.airflow.doors[id]) : undefined)
     if(this.life?.active){
@@ -1448,6 +1528,12 @@ export class HouseScene {
       const next = THREE.MathUtils.lerp(current, target, this.state.paused ? 1 : 1 - Math.exp(-step * 7))
       this.extraWindowAmounts.set(id, next)
       opening.object.rotation[opening.axis] = next * opening.angle
+    }
+    for (const [id, window] of this.elderWindows) {
+      const mode = airflowWindows
+        ? (this.state.airflow.windows[id] ? 'tilt' : 'closed')
+        : elderWindowMode(this.state, id)
+      window.setMode(mode, step, this.state.paused)
     }
     this.updateWater(step)
     for (const flow of this.flows) flow.update(seconds)

@@ -610,25 +610,27 @@ def floor_window_unit(axis, start, end, fixed, thick, parent):
             (.018, height - .08, width - .08), "glass", parent)
 
 
-def tilt_turn_unit(axis, start, end, fixed, thick, parent):
-    """Inward tilt-and-turn window in the reference style: one wide fixed
-    centre pane, a narrow fixed side pane, and one narrow inward-tilted
-    tilt/turn sash with a handle at 1.10 m above the floor."""
+def tilt_turn_unit(axis, start, end, fixed, thick, parent, tag="Elder"):
+    """Inward tilt-and-turn window: one wide fixed centre pane, a fixed
+    lower strip on each side, and one operable upper sash per side.  The
+    sashes are exported closed; the runtime drives their turn/tilt motion
+    and the associated hinge, lock and stay hardware."""
     width = end - start
     height = WIN_HEAD - WIN_SILL
     mid = (start + end) / 2
+    window = group(tag + "ElderWindow", parent, (0, 0, 0))
     frame_box(axis, start, end, fixed, thick + .05, WIN_SILL - .026, WIN_SILL + .026,
-              parent, "Tilt-turn frame", "white")
+              window, "Tilt-turn frame", "white")
     frame_box(axis, start, end, fixed, thick + .05, WIN_HEAD - .026, WIN_HEAD + .026,
-              parent, "Tilt-turn frame", "white")
+              window, "Tilt-turn frame", "white")
     for at in (start, end - .05):
         frame_box(axis, at, at + .05, fixed, thick + .05, WIN_SILL, WIN_HEAD,
-                  parent, "Tilt-turn stile", "white")
+                  window, "Tilt-turn stile", "white")
     if axis != "h":
         # No vertical-wall tilt-turn windows are used in this stage; fall back
         # to a fixed pane so the opening stays readable if one is added later.
         box("Tilt-turn glass", (fixed, (WIN_SILL + WIN_HEAD) / 2, mid),
-            (.018, height - .06, width - .08), "glass", parent)
+            (.018, height - .06, width - .08), "glass", window)
         return
     side = width * .24
     centre = width - 2 * side
@@ -636,41 +638,39 @@ def tilt_turn_unit(axis, start, end, fixed, thick, parent):
     split = 1.10
     # The wide centre pane remains fixed full height.
     box("Tilt-turn fixed glass", (mid, (WIN_SILL + WIN_HEAD) / 2, fixed),
-        (centre - .09, height - .06, .018), "glass", parent)
+        (centre - .09, height - .06, .018), "glass", window)
     for at in (start + side, end - side):
         frame_box(axis, at, at + .05, fixed, thick + .05, WIN_SILL, WIN_HEAD,
-                  parent, "Tilt-turn mullion", "white")
-    # Each side section: lower fixed pane, upper part keeps the previous
-    # design (left fixed, right tilt/turn).  Transoms divide at 1.10 m.
+                  window, "Tilt-turn mullion", "white")
+    # Each side section has a fixed lower pane and an operable tilt/turn
+    # upper sash.  Transoms divide at 1.10 m.
     for s0, s1 in ((start, start + side), (end - side, end)):
         frame_box(axis, s0 + .035, s1 - .035, fixed, thick + .04, split - .02, split + .02,
-                  parent, "Tilt-turn side transom", "white")
+                  window, "Tilt-turn side transom", "white")
     box("Tilt-turn fixed glass", (start + side / 2, (WIN_SILL + split) / 2, fixed),
-        (side - .09, split - WIN_SILL - .07, .018), "glass", parent)
-    box("Tilt-turn fixed glass", (start + side / 2, (split + WIN_HEAD) / 2, fixed),
-        (side - .09, WIN_HEAD - split - .09, .018), "glass", parent)
+        (side - .09, split - WIN_SILL - .07, .018), "glass", window)
     box("Tilt-turn fixed glass", (end - side / 2, (WIN_SILL + split) / 2, fixed),
-        (side - .09, split - WIN_SILL - .07, .018), "glass", parent)
+        (side - .09, split - WIN_SILL - .07, .018), "glass", window)
 
-    # Right upper narrow leaf is the inward-tilted tilt/turn sash.
-    sash_mid = end - side / 2
     upper_lo = split + .02
     upper_hi = WIN_HEAD - .05
     sash_h = upper_hi - upper_lo
-    sash = group("Tilt-turn sash", parent,
-                 (sash_mid, upper_lo, fixed + inward * (thick / 2 + .02)))
-    sash.rotation_euler.x = math.radians(10) * inward
     sash_w = side - .08
-    box("Tilt-turn sash glass", (0, sash_h / 2, 0),
-        (sash_w - .04, sash_h - .06, .018), "glass", sash)
-    for x in (-(sash_w - .04) / 2, (sash_w - .04) / 2):
-        box("Tilt-turn sash stile", (x, sash_h / 2, 0),
-            (.05, sash_h, .045), "white", sash, bevel=.008)
-    for y in (.0, sash_h - .05):
-        box("Tilt-turn sash rail", (0, y, 0),
-            (sash_w - .02, .05, .045), "white", sash, bevel=.008)
-    box("Tilt-turn handle", (sash_w / 2 - .02, 1.10 - upper_lo, inward * .045),
-        (.035, .11, .045), "metal", sash, bevel=.009)
+    plane = fixed + inward * (thick / 2 + .02)
+    for label, sash_mid, handle_x in (
+            ("Left", start + side / 2, sash_w / 2 - .02),
+            ("Right", end - side / 2, -(sash_w / 2 - .02))):
+        sash = group(tag + "Sash" + label, window, (sash_mid, upper_lo, plane))
+        box("Tilt-turn sash glass", (0, sash_h / 2, 0),
+            (sash_w - .04, sash_h - .06, .018), "glass", sash)
+        for x in (-(sash_w - .04) / 2, (sash_w - .04) / 2):
+            box("Tilt-turn sash stile", (x, sash_h / 2, 0),
+                (.05, sash_h, .045), "white", sash, bevel=.008)
+        for y in (.0, sash_h - .05):
+            box("Tilt-turn sash rail", (0, y, 0),
+                (sash_w - .02, .05, .045), "white", sash, bevel=.008)
+        box("Tilt-turn handle", (handle_x, 1.10 - upper_lo, inward * .045),
+            (.035, .11, .045), "metal", sash, bevel=.009)
 
 def door_unit(axis, start, end, fixed, thick, parent, entry=False, slider=False):
     width = end - start
@@ -909,7 +909,8 @@ for wall_id, na, nb, kind in WALLS:
         elif typ == "tilt_turn":
             segment(axis, a0, a1, fixed, thick, W_BOTTOM, WIN_SILL, parent)
             segment(axis, a0, a1, fixed, thick, WIN_HEAD, W_TOP, parent)
-            tilt_turn_unit(axis, a0, a1, fixed, thick, parent)
+            tilt_turn_unit(axis, a0, a1, fixed, thick, parent,
+                           "Room4" if wall_id == "ext_top_4" else "Room1")
         elif typ == "bath_window":
             segment(axis, a0, a1, fixed, thick, W_BOTTOM, BATH_WIN_SILL, parent)
             segment(axis, a0, a1, fixed, thick, BATH_WIN_HEAD, W_TOP, parent)

@@ -169,7 +169,7 @@ test('活动分析移除旧来源，按范本生成并支持重新生成', async
   assert.equal(await page.locator('#play-route').isDisabled(), true)
 })
 
-test('3D 客厅窗扇和老人房呼叫器可直接点击操作', async () => {
+test('3D 点击只选中并显示详情，操作由详情按钮触发', async () => {
   await open()
   await page.click('[data-mode="comfort"]')
   await page.click('#spatial-analysis [data-layer="temperature"]')
@@ -183,6 +183,10 @@ test('3D 客厅窗扇和老人房呼叫器可直接点击操作', async () => {
   const windowPoint = await projectDevice('window', .375)
   assert.ok(windowPoint, '应能定位到客厅窗扇')
   await page.mouse.click(windowPoint.x, windowPoint.y)
+  await page.waitForFunction(() => window.readEnhancements().state.selected === 'window')
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.windowOpen), false)
+  assert.equal(await page.locator('#device-detail h2').innerText(), '客厅南向窗')
+  await page.click('[data-inspect-action="window"][data-window="living"][data-open="true"]')
   await page.waitForFunction(() => window.readEnhancements().state.windowOpen)
   assert.equal(await page.locator('#view-title').innerText(), '客厅南窗')
 
@@ -191,9 +195,72 @@ test('3D 客厅窗扇和老人房呼叫器可直接点击操作', async () => {
   const callPoint = await projectDevice('call')
   assert.ok(callPoint, '应能定位到呼叫按钮')
   await page.mouse.click(callPoint.x, callPoint.y)
+  await page.waitForFunction(() => window.readEnhancements().state.selected === 'call')
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.alert), 'ready')
+  assert.equal(await page.locator('#device-detail h2').innerText(), '老人房1床头紧急呼叫器')
+  await page.click('[data-inspect-action="call"]')
   await page.waitForFunction(() => window.readEnhancements().state.alert === 'pending')
   assert.equal(await page.evaluate(() => window.readEnhancements().state.incident), 'assistance')
   assert.equal(await page.locator('#alert-state').innerText(), '报警待处理')
+})
+
+test('两间老人房窗三态、主卧卫平开门和对象详情', async () => {
+  await open()
+  await page.selectOption('#device-list', 'window:room4')
+  await page.waitForSelector('#device-detail [data-inspect-action="window-mode"]')
+  assert.equal(await page.locator('#device-detail [data-inspect-action="window-mode"]').count(), 3)
+  assert.equal(await page.evaluate(() => window.readEnhancements().state.windowModes.room4), 'tilt')
+  await page.click('[data-inspect-action="window-mode"][data-mode="turn"]')
+  await page.waitForFunction(() => window.readEnhancements().state.windowModes.room4 === 'turn')
+  await page.waitForFunction(() => window.readEnhancements().scene.model.getObjectByName('Room4TurnPivotLeft').rotation.y < -1)
+  assert.deepEqual(await page.evaluate(() => {
+    const scene = window.readEnhancements().scene
+    return {
+      hinge: scene.model.getObjectByName('Room4HingePinsLeft').visible,
+      bearing: scene.model.getObjectByName('Room4BearingPinsLeft').visible,
+      stay: scene.model.getObjectByName('Room4StayLeft').visible,
+    }
+  }), { hinge: true, bearing: false, stay: false })
+  await page.click('[data-inspect-action="window-mode"][data-mode="tilt"]')
+  await page.waitForFunction(() => window.readEnhancements().state.windowModes.room4 === 'tilt')
+  assert.equal(await page.evaluate(() => window.readEnhancements().scene.model.getObjectByName('Room4StayLeft').visible), true)
+  await page.click('[data-inspect-action="window-mode"][data-mode="closed"]')
+  await page.waitForFunction(() => window.readEnhancements().state.windowModes.room4 === 'closed')
+  await page.waitForFunction(() => Math.abs(window.readEnhancements().scene.model.getObjectByName('Room4TurnPivotLeft').rotation.y) < .05)
+
+  await page.selectOption('#device-list', 'door:primary_bath')
+  await page.waitForFunction(() => window.readEnhancements().state.selected === 'door:primary_bath')
+  assert.match(await page.locator('#device-detail').innerText(), /主卧 ↔ 主卧卫门/)
+  await page.click('[data-mode="comfort"]')
+  await page.click('#spatial-analysis [data-layer="airflow"]')
+  await page.waitForSelector('#analysis [data-air-door="primary_bath"]')
+  await page.waitForTimeout(700)
+  assert.ok(await page.evaluate(() => Math.abs(window.readEnhancements().scene.model.getObjectByName('DoorPivot005').rotation.y) > 1))
+  await page.click('#analysis [data-air-door="primary_bath"]')
+  await page.waitForFunction(() => !window.readEnhancements().state.airflow.doors.primary_bath)
+  await page.waitForFunction(() => Math.abs(window.readEnhancements().scene.model.getObjectByName('DoorPivot005').rotation.y) < .05)
+})
+
+test('装饰家具和普通墙面开关也有可点击详情', async () => {
+  await open()
+  assert.equal(await page.evaluate(() => Boolean(
+    window.readEnhancements().scene.selectable.get(window.readEnhancements().scene.model.getObjectByName('HallLightSwitch')),
+  )), true)
+  await page.click('#section')
+  await page.waitForTimeout(500)
+  const point = await page.evaluate(() => {
+    const { scene } = window.readEnhancements()
+    const root = scene.model.getObjectByName('Room4ElderWardrobe')
+    const box = scene.bounds.clone().setFromObject(root)
+    const point = scene.focusPoint.clone()
+    point.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, (box.min.z + box.max.z) / 2)
+    point.project(scene.camera)
+    const rect = scene.renderer.domElement.getBoundingClientRect()
+    return { x: rect.left + (point.x + 1) / 2 * rect.width, y: rect.top + (1 - point.y) / 2 * rect.height }
+  })
+  await page.mouse.click(point.x, point.y)
+  await page.waitForFunction(() => window.readEnhancements().state.selected?.startsWith('decor:'))
+  assert.ok((await page.locator('#device-detail').innerText()).trim().length > 0)
 })
 
 test('日照采光面板不显示温度、空调和窗户控制', async () => {
@@ -507,7 +574,7 @@ test('舒适页移除局部分析，平铺温度湿度并保留适老化板块',
     assert.match(status, label)
     assert.match(status, /窗台高度 0\.90 m/)
     assert.match(status, /内开内倒/)
-    assert.match(status, /安全限位 100 mm/)
+    assert.match(status, /把手 1\.10 m/)
   }
   assert.equal(await page.evaluate(() => window.readEnhancements().scene.ageFriendly.windowGroup.visible), true)
   await page.click('[data-age="walker"]')

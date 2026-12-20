@@ -4,10 +4,12 @@ import { settings as roomSettings } from './simulation'
 import { LayerPanel } from './layerPanel'
 import { devices as environmentDevices } from './layerData'
 import { HouseScene, views } from './scene'
-import { alerts, assistancePoints, callPoints, currentIncident, devices, formatTime, home, incidents, initialState, irrigationRate, layers, modes, power, rooms, runoff,
+import { inspectable, inspectables } from './inspection'
+import { alerts, assistancePoints, callPoints, currentIncident, formatTime, home, incidents, initialState, irrigationRate, layers, modes, power, rooms, runoff,
   energy, applyPreset, presets, setRoomMode, alarmAction, activeAlert, lightingAt, ratedPower, collectionArea, collectionEfficiency, sunlight, type Preset,
-  sensorIncidents, sensorRooms, setWindowState, settleSleepTimers, smartRooms, tankCapacity, ventilation, weather, type EnvironmentDevice, type HomeMode, type Incident, type Layer, type Mode, type SensorRoom,
-  type SmartRoom, type Weather } from './simulation'
+  sensorIncidents, sensorRooms, sensorLightingAt, setWindowState, setElderWindowMode, windowState, elderWindowMode, settleSleepTimers, smartRooms, tankCapacity, ventilation, weather,
+  acMode, setAcMode, type AcId, type EnvironmentDevice, type HomeMode, type Incident, type Layer, type Mode, type SensorRoom, type SmartRoom, type Weather,
+  type WindowId, type WindowMode } from './simulation'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const panel = element('content')
@@ -35,7 +37,7 @@ nav.innerHTML = Object.entries(modes).map(([id, mode]) =>
   '<button type="button" data-mode="' + id + '" aria-pressed="false"><span aria-hidden="true">' + mode.glyph + '</span>' + mode.name + '</button>',
 ).join('')
 nav.insertAdjacentHTML('beforeend','<button type="button" data-mode="life" aria-pressed="false"><span aria-hidden="true">♙</span>模拟生活</button>') // 在现有导航末尾追加模式。
-viewMenu.innerHTML = '<option value="device" disabled hidden>设备特写</option>' +
+viewMenu.innerHTML = '<option value="device" disabled hidden>对象特写</option>' +
   Object.entries(views).filter(([id]) => menuViewIds.includes(id))
     .map(([id, view]) => '<option value="' + id + '">' + view.title + '</option>').join('')
 layerMenu.innerHTML = layerOptions
@@ -76,16 +78,16 @@ const controls = {
         <div><small>主楼基底</small><b>${(13.82 * 11.82).toFixed(1)} m²</b></div>
         <div><small>场地面积</small><b>${(25 * 25).toFixed(1)} m²</b></div>
         <div><small>空间数量</small><b>${rooms.length} 个</b></div>
-        <div><small>可选设备与构件</small><b>${devices.length} 处</b></div>
+        <div><small>对象清单</small><b>${inspectables().length} 处</b></div>
       </div>
       <details><summary>北向入口 · 四卧两厅 · 单车库</summary>
         <p>按模型平面尺寸估算，主楼基底不含车库。泳池水面约 ${(6.01 * 2.94).toFixed(1)} m²，两处花坛共约 ${(2.01 * 8.77 + 2.76 * 2.31).toFixed(1)} m²。屋顶光伏 ${ratedPower} kW，雨水罐 ${tankCapacity} L。</p>
       </details>
     </section>
     <section class="panel-section">
-      <h2>设备定位</h2>
-      <select id="device-list" aria-label="定位设备"><option value="">选择设备查看特写</option>
-      ${devices.map(d => `<option value="${d.id}">${d.name}</option>`).join('')}</select>
+      <h2>对象定位</h2>
+      <select id="device-list" aria-label="选择对象查看详情"><option value="">选择对象查看详情</option>
+      ${inspectables().map(d => `<option value="${d.id}">${d.kind} · ${d.name}</option>`).join('')}</select>
     </section>
     <section class="panel-section layers-section">
       <h2>环境与活动</h2>
@@ -297,12 +299,12 @@ function showDevice() {
   const section = element('device-detail')
   const picker = element<HTMLSelectElement>('device-list')
   if (picker) picker.value = state.selected ?? ''
-  const device = devices.find(device => device.id === state.selected)
-  section.hidden = !device
-  if (!device) return
-  const incident = sensorIncidents[device.id]
+  const item = inspectable(state.selected)
+  section.hidden = !item
+  if (!item) return
+  const incident = sensorIncidents[item.id]
   const outdoor: Record<string, string> = { pv: '屋顶', tank: '西侧花园', pool: '泳池入口', garage: '车库' }
-  const location = rooms.find(room => room.id === device.room)?.name ?? outdoor[device.id]
+  const location = (item.room && rooms.find(room => room.id === item.room)?.name) ?? outdoor[item.id] ?? '住宅'
   const living = home[state.roomModes.living]
   const result = energy(state)
   const statuses: Record<string, string> = {
@@ -314,13 +316,72 @@ function showDevice() {
     inverter: result.solar.toFixed(2) + ' kW', meter: result.load.toFixed(2) + ' kW',
     tank: Math.round(scene.waterStored()) + ' L',
   }
-  if (incident) statuses[device.id] = device.id === eventInfo().sensor ? alerts[state.alert] : '正常'
-  if (device.id === 'garage' && !(state.incident === 'garage' && activeAlert(state))) statuses.garage = state.garageClosed ? '已关闭' : '开启'
+  if (incident) statuses[item.id] = item.id === eventInfo().sensor ? alerts[state.alert] : '正常'
+  if (item.id === 'garage' && !(state.incident === 'garage' && activeAlert(state))) statuses.garage = state.garageClosed ? '已关闭' : '开启'
   element('simulate').hidden = !incident || activeAlert(state) || (state.mode === 'safety' && incident === state.incident)
   if (incident) readout('simulate', incidents[incident].trigger)
-  readout('badge-name', device.name)
-  readout('badge-status', statuses[device.id] ?? '在线')
-  section.innerHTML = '<h2>' + device.name + '</h2><p>' + location + ' · ' + device.kind + '</p><strong>' + (statuses[device.id] ?? '在线') + '</strong>'
+
+  let status = statuses[item.id] ?? '在线'
+  if (item.window) {
+    const id = item.window
+    status = id === 'room4' || id === 'room1'
+      ? ({ closed: '关闭', tilt: '内倒', turn: '内开' } as const)[elderWindowMode(state, id)]
+      : windowState(state, id) ? '已开启' : '已关闭'
+  }
+  if (item.ac) status = ({ off: '关闭', cool: '制冷', heat: '制热' } as const)[acMode(state, item.ac)]
+  if (item.security) status = activeAlert(state) ? alerts[state.alert] : '监测正常'
+  if (item.life) status = '可在模拟生活中按 E 操作'
+  if (item.id === 'smart:primary-light') status = roomSettings(state, 'primary').brightness + '% 亮度'
+  if (item.id === 'smart:study-light') status = roomSettings(state, 'study').brightness + '% 亮度'
+  if (item.id === 'smart:primary-curtain') status = roomSettings(state, 'primary').curtain + '% 开度'
+  if (item.id === 'smart:study-curtain') status = roomSettings(state, 'study').curtain + '% 开度'
+  if (item.id === 'smart:living-screen') status = home[state.roomModes.living].screen ? '播放中' : '已关闭'
+  if (item.id === 'smart:primary-screen') status = home[state.roomModes.primary].screen ? '投影中' : '已关闭'
+  if (item.id === 'smart:service-sensor-light') status = sensorLightingAt(state, 'service') ? '已开启' : '已关闭'
+  if (item.id === 'smart:kitchen-sensor-light') status = sensorLightingAt(state, 'kitchen') ? '已开启' : '已关闭'
+  if (item.id === 'smart:oldbath-sensor-light') status = sensorLightingAt(state, 'oldbath') ? '已开启' : '已关闭'
+  if (item.door) status = state.airflow.doors[item.door] ? '全屋气流：开' : '全屋气流：关'
+  if (!item.device && !item.window && !item.ac && !item.security && !item.life) status = '可查看'
+
+  let actions = ''
+  if (item.window) {
+    const id = item.window
+    if (id === 'room4' || id === 'room1') {
+      const current = elderWindowMode(state, id)
+      actions += '<div class="inspect-actions"><strong>窗扇控制</strong>'
+        + (['closed', 'tilt', 'turn'] as WindowMode[]).map(mode =>
+          `<button type="button" data-inspect-action="window-mode" data-window="${id}" data-mode="${mode}" aria-pressed="${current === mode}">${mode === 'closed' ? '关' : mode === 'tilt' ? '内倒' : '内开'}</button>`
+        ).join('')
+        + '<p class="weather-note">窗台高度 0.90 m · 把手 1.10 m · 内倒约 7°</p></div>'
+    } else {
+      const open = windowState(state, id)
+      actions += '<div class="inspect-actions"><strong>窗扇控制</strong>'
+        + `<button type="button" data-inspect-action="window" data-window="${id}" data-open="true" aria-pressed="${open}">开</button>`
+        + `<button type="button" data-inspect-action="window" data-window="${id}" data-open="false" aria-pressed="${!open}">关</button></div>`
+    }
+  }
+  if (item.ac) {
+    const current = acMode(state, item.ac)
+    actions += '<div class="inspect-actions"><strong>空调控制</strong>'
+      + (['off', 'cool', 'heat'] as const).map(mode =>
+        `<button type="button" data-inspect-action="ac" data-ac="${item.ac}" data-mode="${mode}" aria-pressed="${current === mode}">${mode === 'off' ? '关闭' : mode === 'cool' ? '制冷' : '制热'}</button>`
+      ).join('') + '</div>'
+  }
+  if (callPoints.has(item.id)) {
+    actions += '<div class="inspect-actions"><strong>求助控制</strong>'
+      + `<button type="button" data-inspect-action="call" data-call="${item.id}"${activeAlert(state) ? ' disabled' : ''}>触发求助</button></div>`
+  }
+  if (item.security) {
+    actions += '<div class="inspect-actions"><strong>中控</strong>'
+      + '<button type="button" data-inspect-action="security">打开安全控制台</button></div>'
+  }
+  if (item.life) {
+    actions += '<p class="weather-note">此物件属于生活交互物件：在模拟生活中靠近后按 E 操作。</p>'
+  }
+  actions += '<div class="inspect-actions"><strong>查看</strong><button type="button" data-inspect-action="focus">定位 / 特写</button></div>'
+  readout('badge-name', item.name)
+  readout('badge-status', status)
+  section.innerHTML = '<h2>' + item.name + '</h2><p>' + location + ' · ' + item.kind + '</p><strong>' + status + '</strong>' + actions
 }
 
 function sync() {
@@ -355,9 +416,9 @@ function sync() {
   pressed('home', state.roomModes[state.smartRoom])
   cutaway.setAttribute('aria-pressed', String(state.cutaway))
   viewMenu.value = currentView
-  readout('view-title', currentView === 'device' ? '设备特写' : views[currentView].title)
+  readout('view-title', currentView === 'device' ? '对象特写' : views[currentView].title)
   readout('view-hint', state.layer === 'none'
-    ? '拖动旋转 · 滚轮缩放 · 点击设备查看详情' : '点击房间突出显示 · 再次点击取消')
+    ? '拖动旋转 · 滚轮缩放 · 点击物件查看详情' : '点击房间突出显示 · 再次点击取消')
   readout('time-value', formatTime(state.time))
   readout('load-value', state.baseLoad.toFixed(1) + ' kW')
   const timeControl = element<HTMLInputElement>('time-control')
@@ -475,6 +536,7 @@ function changeMode(mode: Mode, reset = false) {
     if (mode === 'comfort' && state.roomModes.living === 'natural') setRoomMode(state, 'living', 'home')
     if (mode === 'comfort') {
       state.windows = { ...initialState().windows }
+      state.windowModes = { ...initialState().windowModes }
       state.windowOpen = true
       state.kitchenWindowOpen = true
       state.outdoorTemp = defaults.outdoorTemp
@@ -592,18 +654,6 @@ function toggleWindow(kind: 'living' | 'kitchen') {
 }
 
 function pickDevice(id: string | null) {
-  if (id === 'security') return openSecurity()
-  if (id === 'window' && state.mode === 'comfort') {
-    state.selected = 'window'
-    return toggleWindow('living')
-  }
-  const point = id && callPoints.get(id)
-  if (point && state.mode === 'safety') {
-    if (activeAlert(state)) return
-    state.assistPoint = point
-    selectIncident('assistance')
-    return triggerAlert()
-  }
   state.selected = id
   sync()
 }
@@ -930,13 +980,38 @@ function events() {
     if (select.id === 'panel-layer') setLayer(select.value as Layer)
     if (select.id === 'device-list') {
       state.selected = select.value || null
-      if (!state.selected) return setView('overview')
-      focusSelected()
+      if (!state.selected) return sync()
+      return sync()
     }
   })
   panel.addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button')
     if (!button) return
+    if (button.dataset.inspectAction) {
+      const action = button.dataset.inspectAction
+      if (action === 'window-mode') {
+        setElderWindowMode(state, button.dataset.window as 'room4' | 'room1', button.dataset.mode as WindowMode)
+        return sync()
+      }
+      if (action === 'window') {
+        setWindowState(state, button.dataset.window as WindowId, button.dataset.open === 'true')
+        return sync()
+      }
+      if (action === 'ac') {
+        setAcMode(state, button.dataset.ac as AcId, button.dataset.mode as 'off' | 'cool' | 'heat')
+        return sync()
+      }
+      if (action === 'call') {
+        if (activeAlert(state)) return
+        const point = callPoints.get(button.dataset.call ?? '')
+        if (!point) return
+        state.assistPoint = point
+        selectIncident('assistance')
+        return triggerAlert()
+      }
+      if (action === 'security') return openSecurity()
+      if (action === 'focus') return focusSelected()
+    }
     if (button.dataset.camera) return setView(button.dataset.camera)
     if (button.dataset.layer) return setLayer(button.dataset.layer as Layer)
     if (button.dataset.incident) return selectIncident(button.dataset.incident as Incident)
@@ -954,6 +1029,10 @@ function events() {
     if (button.dataset.age) {
       const status = scene.ageFeature(button.dataset.age)
       readout('age-friendly-status', status)
+      if (button.dataset.age === 'window1' || button.dataset.age === 'window2') {
+        state.selected = button.dataset.age === 'window1' ? 'window:room4' : 'window:room1'
+        sync()
+      }
       const views: Record<string, string> = { seat: 'oldbath', sliding: 'room4', grab: 'oldbath', rounded: 'room4', window1: 'room4Window', window2: 'room1Window' }
       setView(button.dataset.age === 'routes' || button.dataset.age === 'walker' ? 'plan' : views[button.dataset.age] ?? 'overview')
       return
